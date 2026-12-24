@@ -142,7 +142,6 @@ const ForgotPassword = () => {
   });
 
   return (
-    <div className="flex min-h-[70vh] items-center justify-center py-8 lg:py-12">
       <div className="w-full max-w-md">
         {/* Email Step */}
         {step === 'email' && (
@@ -158,7 +157,6 @@ const ForgotPassword = () => {
               setServerError(null);
               requestOtpMutation.mutate({ email: userEmail });
             }}
-            className="space-y-5 rounded-lg border border-border bg-background p-8 shadow-xl"
           >
             <div>
               <h1 className="text-2xl font-semibold text-primary-text">
@@ -174,7 +172,7 @@ const ForgotPassword = () => {
             <div>
               <label
                 htmlFor="email"
-                className="mb-2 block text-sm font-medium text-primary-text"
+                className="my-2 block text-sm font-medium text-primary-text"
               >
                 Email
               </label>
@@ -185,7 +183,7 @@ const ForgotPassword = () => {
                 value={userEmail}
                 onChange={(e) => setUserEmail(e.target.value)}
                 placeholder="Enter your email"
-                className="w-full rounded-lg border border-border bg-background px-4 py-3 text-primary-text outline-none focus:border-primary"
+                className="w-full rounded-lg border border-border bg-background px-4 py-3 mb-2 text-primary-text outline-none focus:border-primary"
               />
             </div>
 
@@ -201,7 +199,7 @@ const ForgotPassword = () => {
               {requestOtpMutation.isPending ? 'Sending...' : 'Send OTP'}
             </button>
 
-            <p className="text-center text-sm text-secondary-text">
+            <p className="text-center text-sm text-secondary-text mt-4">
               Remember your password?{' '}
               <Link
                 href="/login"
@@ -215,7 +213,7 @@ const ForgotPassword = () => {
 
         {/* OTP Step */}
         {step === 'otp' && (
-          <div className="space-y-5 rounded-lg border border-border bg-background p-8 shadow-xl">
+          <div>
             <div>
               <h1 className="text-2xl font-semibold text-primary-text">
                 Verify your email
@@ -305,7 +303,6 @@ const ForgotPassword = () => {
                 password: newPassword,
               });
             }}
-            className="space-y-5 rounded-lg border border-border bg-background p-8 shadow-xl"
           >
             <div>
               <h1 className="text-2xl font-semibold text-primary-text">
@@ -401,7 +398,6 @@ const ForgotPassword = () => {
           </form>
         )}
       </div>
-    </div>
   );
 };
 

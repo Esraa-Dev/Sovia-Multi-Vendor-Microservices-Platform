@@ -1,109 +1,183 @@
-# Ecommerce
+# Sovia — E-Commerce Microservices Platform
 
-<a alt="Nx logo" href="https://nx.dev" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/nrwl/nx/master/images/nx-logo.png" width="45"></a>
+![Sovia User Storefront](./docs/user-ui.webp)
 
-✨ Your new, shiny [Nx workspace](https://nx.dev) is ready ✨.
+**Sovia** is a full-stack, multi-vendor e-commerce platform built with a **Microservices Architecture** inside an **Nx Monorepo**. It features three independent Next.js frontend applications (**User UI**, **Seller UI**, and **Admin UI**), **9 Express backend microservices**, and shared internal packages.
 
-[Learn more about this workspace setup and its capabilities](https://nx.dev/nx-api/js?utm_source=nx_project&amp;utm_medium=readme&amp;utm_campaign=nx_projects) or run `npx nx graph` to visually explore what was created. Now, let's get you up to speed!
 
-## Generate a library
+---
 
-```sh
-npx nx g @nx/js:lib packages/pkg1 --publishable --importPath=@my-org/pkg1
+## Architecture & Components
+
+### Frontend Applications (`apps/*-ui` — Next.js 16 + React 19)
+- **User UI (`@ecommerce/user-ui`):** Browse products, explore offers, manage wishlist and cart, track orders, real-time chat, and notifications.
+- **Seller UI (`@ecommerce/seller-ui`):** Seller dashboard for managing products, discount codes, events, orders, payments, and customer chats.
+- **Admin UI (`@ecommerce/admin-ui`):** Admin dashboard for managing users, sellers, products, orders, payments, events, system logs, and platform customizations.
+
+### Backend Services (`apps/*-service` — Express 5 / Node.js)
+- **API Gateway (`@ecommerce/api-gateway`):** Unified entry point, routing, and rate limiting (`express-http-proxy`, `express-rate-limit`).
+- **Auth Service (`@ecommerce/auth-service`):** Authentication, authorization, Swagger docs, and user event tracking.
+- **Product Service (`@ecommerce/product-service`):** Product catalog, filtering, and media uploads via ImageKit.
+- **Order Service (`@ecommerce/order-service`):** Order management and Stripe payment integration.
+- **Admin Service (`@ecommerce/admin-service`):** Administrative operations, analytics, and reporting.
+- **Chatting Service (`@ecommerce/chatting-service`):** Real-time messaging using WebSockets (`ws`) and Redis.
+- **Recommendation Service (`@ecommerce/recommendation-service`):** Intelligent product recommendations powered by **TensorFlow.js**.
+- **Logger Service (`@ecommerce/logger-service`):** Centralized log aggregation and processing via Kafka.
+- **Kafka Service (`@ecommerce/kafka-service`):** Event streaming and inter-service messaging (`kafkajs`).
+
+### Shared Packages (`packages/*`)
+- `packages/prisma`: Prisma schema and database client (Prisma 6).
+- `packages/error-handler`: Standardized error handling middleware and classes.
+- `packages/utils`: Shared utilities and Kafka/Redis configurations.
+- `packages/middleware`: Shared authentication and validation middlewares.
+- `packages/components`: Reusable UI components.
+
+---
+
+## Tech Stack
+
+- **Monorepo & Tooling:** Nx 23, TypeScript 6, ESLint 9, Prettier, Jest 30, Swagger (`swagger-autogen`, `swagger-ui-express`)
+- **Frontend:** Next.js 16 (App Router, Turbopack), React 19, Tailwind CSS v4, TanStack Query v5, TanStack Table v9, Zustand, Jotai, React Hook Form + Zod, Recharts, React Simple Maps
+- **Backend:** Node.js, Express 5, WebSockets (`ws`), `node-cron`, Nodemailer, EJS, `ua-parser-js`
+- **Database, Caching & Messaging:** Prisma ORM 6, Redis (`ioredis` & `@upstash/redis`), Apache Kafka (`kafkajs`)
+- **AI & Media:** TensorFlow.js (`@tensorflow/tfjs`), ImageKit (`@imagekit/nodejs`)
+- **Payments:** Stripe (`stripe`, `@stripe/stripe-js`, `@stripe/react-stripe-js`)
+
+---
+
+## Prerequisites
+
+- **Node.js** (v22+)
+- **npm**
+- **Database** compatible with `prisma/schema.prisma`
+- **Redis** (or Upstash Redis)
+- **Apache Kafka** (for event tracking, messaging, and logging)
+
+---
+
+## Local Setup
+
+1. **Clone the repository:**
+   ```bash
+   git clone [https://github.com/Esraa-Dev/microservices-app.git]
+   cd microservices-app
+
 ```
 
-## Run tasks
-
-To build the library use:
-
-```sh
-npx nx build pkg1
-```
-
-To run any task with Nx use:
-
-```sh
-npx nx <target> <project-name>
-```
-
-These targets are either [inferred automatically](https://nx.dev/concepts/inferred-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) or defined in the `project.json` or `package.json` files.
-
-[More about running tasks in the docs &raquo;](https://nx.dev/features/run-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-## Versioning and releasing
-
-To version and release the library use
+2. **Install dependencies:**
+```bash
+npm install
 
 ```
-npx nx release
+
+
+3. **Configure environment variables:**
+Create a `.env` file in the root directory (or per service) using the template below.
+4. **Generate Prisma client:**
+```bash
+npx prisma generate
+
 ```
 
-Pass `--dry-run` to see what would happen without actually releasing the library.
 
-[Learn more about Nx release &raquo;](https://nx.dev/features/manage-releases?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+5. **Start all backend services:**
+```bash
+npm run backend
 
-## Keep TypeScript project references up to date
-
-Nx automatically updates TypeScript [project references](https://www.typescriptlang.org/docs/handbook/project-references.html) in `tsconfig.json` files to ensure they remain accurate based on your project dependencies (`import` or `require` statements). This sync is automatically done when running tasks such as `build` or `typecheck`, which require updated references to function correctly.
-
-To manually trigger the process to sync the project graph dependencies information to the TypeScript project references, run the following command:
-
-```sh
-npx nx sync
 ```
 
-You can enforce that the TypeScript project references are always in the correct state when running in CI by adding a step to your CI job configuration that runs the following command:
 
-```sh
-npx nx sync:check
+6. **Start all frontend applications:**
+```bash
+npm run frontend
+
 ```
 
-[Learn more about nx sync](https://nx.dev/reference/nx-commands#sync)
 
-## Set up CI!
 
-### Step 1
+---
 
-To connect to Nx Cloud, run the following command:
+## Environment Variables
 
-```sh
-npx nx connect
+```env
+# Database & Caching
+DATABASE_URL=your_database_connection_string
+REDIS_URL=your_redis_connection_string
+UPSTASH_REDIS_REST_URL=your_upstash_redis_url
+UPSTASH_REDIS_REST_TOKEN=your_upstash_redis_token
+
+# Kafka
+KAFKA_BROKERS=localhost:9092
+
+# Authentication
+JWT_SECRET=your_jwt_secret
+JWT_REFRESH_SECRET=your_jwt_refresh_secret
+
+# Payments (Stripe)
+STRIPE_SECRET_KEY=your_stripe_secret_key
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=your_stripe_publishable_key
+
+# Media (ImageKit)
+IMAGEKIT_PUBLIC_KEY=your_imagekit_public_key
+IMAGEKIT_PRIVATE_KEY=your_imagekit_private_key
+IMAGEKIT_URL_ENDPOINT=your_imagekit_url_endpoint
+
+# Email (Nodemailer)
+SMTP_HOST=your_smtp_host
+SMTP_PORT=587
+SMTP_USER=your_smtp_user
+SMTP_PASS=your_smtp_password
+
 ```
 
-Connecting to Nx Cloud ensures a [fast and scalable CI](https://nx.dev/ci/intro/why-nx-cloud?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) pipeline. It includes features such as:
+---
 
-- [Remote caching](https://nx.dev/ci/features/remote-cache?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task distribution across multiple machines](https://nx.dev/ci/features/distribute-task-execution?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Automated e2e test splitting](https://nx.dev/ci/features/split-e2e-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task flakiness detection and rerunning](https://nx.dev/ci/features/flaky-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+## Running Services Individually
 
-### Step 2
+| Command | Description |
+| --- | --- |
+| `npm run gateway` | Start API Gateway |
+| `npm run auth` | Start Auth Service |
+| `npm run auth-docs` | Generate Swagger docs for Auth Service |
+| `npm run product-service` | Start Product Service |
+| `npm run order-service` | Start Order Service |
+| `npm run admin-service` | Start Admin Service |
+| `npm run chatting-service` | Start Chatting Service |
+| `npm run recommendation-service` | Start Recommendation Service |
+| `npm run logger` | Start Logger Service |
+| `npm run kafka` | Start Kafka Service |
+| `npm run user-ui` | Start User UI |
+| `npm run seller-ui` | Start Seller UI |
+| `npm run admin-ui` | Start Admin UI |
 
-Use the following command to configure a CI workflow for your workspace:
+---
 
-```sh
-npx nx g ci-workflow
+## CI, Linting, Testing & Build
+
+Run `lint`, `test`, `build`, and `typecheck` across all projects:
+
+```bash
+npx nx run-many -t lint test build typecheck
+
 ```
 
-[Learn more about Nx on CI](https://nx.dev/ci/intro/ci-with-nx#ready-get-started-with-your-provider?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+Run a specific target without Nx cache:
 
-## Install Nx Console
+```bash
+npx nx run @ecommerce/auth-service:typecheck --skip-nx-cache
 
-Nx Console is an editor extension that enriches your developer experience. It lets you run tasks, generate code, and improves code autocompletion in your IDE. It is available for VSCode and IntelliJ.
+```
 
-[Install Nx Console &raquo;](https://nx.dev/getting-started/editor-setup?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
 
-## Useful links
+## Author
 
-Learn more:
+**Esraa Mohammad** — Full Stack Web Developer
 
-- [Learn more about this workspace setup](https://nx.dev/nx-api/js?utm_source=nx_project&amp;utm_medium=readme&amp;utm_campaign=nx_projects)
-- [Learn about Nx on CI](https://nx.dev/ci/intro/ci-with-nx?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Releasing Packages with Nx release](https://nx.dev/features/manage-releases?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [What are Nx plugins?](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+* **GitHub:** [@Esraa-Dev](https://github.com/Esraa-Dev)
+* **Portfolio:** [esraa-dev-portfolio-zeta.vercel.app](https://esraa-dev-portfolio-zeta.vercel.app)
 
-And join the Nx community:
-- [Discord](https://go.nx.dev/community)
-- [Follow us on X](https://twitter.com/nxdevtools) or [LinkedIn](https://www.linkedin.com/company/nrwl)
-- [Our Youtube channel](https://www.youtube.com/@nxdevtools)
-- [Our blog](https://nx.dev/blog?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+---
+
+## License
+
+This project is licensed under the **MIT** License.

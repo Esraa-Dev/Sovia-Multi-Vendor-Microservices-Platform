@@ -1,117 +1,200 @@
 
-import React from 'react';
-import Image from 'next/image';
-import Link from 'next/link';
-import { MapPin, Star, Users, ArrowUpRight } from 'lucide-react';
+import Image from "next/image";
+import Link from "next/link";
+
+import {
+  MapPin,
+  Star,
+  Users,
+  ArrowUpRight,
+  Store,
+  ShoppingBag,
+} from "lucide-react";
 
 export interface ShopCardData {
   id: string;
   name: string;
   bio?: string | null;
+
   avatar?: {
     url: string;
   } | null;
+
   coverBanner?: string | null;
   address?: string | null;
   rating?: number | null;
   category?: string;
   followers?: number;
+  totalSales?: number;
+
+  _count?: {
+    followers?: number;
+    products?: number;
+  };
 }
 
-const ShopCard = ({ shop }: { shop: ShopCardData }) => {
+const ShopCard = ({
+  shop,
+}: {
+  shop: ShopCardData;
+}) => {
+  const followers =
+    shop.followers ?? shop._count?.followers;
+
+  const productsCount = shop._count?.products;
+
   return (
-    <article className="group overflow-hidden rounded-2xl border border-border bg-background transition-all duration-300 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/5">
+    <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-border bg-background transition-all duration-300 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5">
       <Link
-        href={`/shops/${shop.id}`}
-        className="block"
+        href={`/shop/${shop.id}`}
+        className="relative block h-40 shrink-0 overflow-hidden bg-surface sm:h-44"
+        aria-label={`Visit ${shop.name}`}
       >
-        <div className="relative h-44 overflow-hidden bg-surface">
-          {shop.coverBanner && (
-            <Image
-              src={shop.coverBanner}
-              alt={`${shop.name} cover`}
-              fill
-              sizes="(max-width: 768px) 100vw, 400px"
-              className="object-cover transition-transform duration-500 group-hover:scale-105"
+        {shop.coverBanner ? (
+          <Image
+            src={shop.coverBanner}
+            alt={`${shop.name} cover`}
+            fill
+            sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw"
+            className="object-cover transition-transform duration-500 group-hover:scale-105"
+          />
+        ) : (
+          <div className="relative flex h-full items-center justify-center overflow-hidden bg-primary/5">
+            <div className="absolute size-40 rounded-full border border-primary/10" />
+
+            <div className="absolute size-28 rounded-full border border-primary/20" />
+
+            <Store
+              size={48}
+              strokeWidth={1.3}
+              className="text-primary"
             />
-          )}
-        </div>
+          </div>
+        )}
+      </Link>
 
-        <div className="p-5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-border bg-surface">
-                {shop.avatar?.url ? (
-                  <Image
-                    src={shop.avatar.url}
-                    alt={shop.name}
-                    fill
-                    sizes="56px"
-                    className="object-cover"
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center text-xl font-semibold text-primary">
-                    {shop.name.charAt(0).toUpperCase()}
-                  </div>
-                )}
+      <div className="relative flex flex-1 flex-col p-5">
+        {/* Avatar and rating */}
+
+        <div className="-mt-12 flex items-end justify-between gap-3">
+          <Link
+            href={`/shop/${shop.id}`}
+            className="relative size-18 shrink-0 overflow-hidden rounded-xl border-4 border-background bg-surface shadow-sm"
+          >
+            {shop.avatar?.url ? (
+              <Image
+                src={shop.avatar.url}
+                alt={shop.name}
+                fill
+                sizes="72px"
+                className="object-cover"
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center bg-primary/10 text-2xl font-semibold text-primary">
+                {shop.name.charAt(0).toUpperCase()}
               </div>
+            )}
+          </Link>
 
-              <div className="min-w-0">
-                <h3 className="truncate text-base font-semibold text-primary-text transition-colors group-hover:text-primary">
-                  {shop.name}
-                </h3>
-
-                {shop.category && (
-                  <p className="mt-1 truncate text-xs text-secondary-text">
-                    {shop.category}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {shop.rating != null && (
-              <div className="flex shrink-0 items-center gap-1 text-sm font-medium text-primary-text">
+          {typeof shop.rating === "number" &&
+            shop.rating > 0 && (
+              <div className="flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-primary-text">
                 <Star
                   size={15}
                   className="fill-primary text-primary"
                 />
+
                 {shop.rating.toFixed(1)}
               </div>
             )}
-          </div>
+        </div>
 
-          {shop.bio && (
-            <p className="mt-4 line-clamp-2 min-h-10 text-sm leading-5 text-secondary-text">
-              {shop.bio}
-            </p>
+        {/* Store name */}
+
+        <div className="mt-4">
+          <Link href={`/shop/${shop.id}`}>
+            <h3 className="truncate text-lg font-semibold text-primary-text transition-colors hover:text-primary">
+              {shop.name}
+            </h3>
+          </Link>
+
+          {shop.category && (
+            <span className="mt-2 inline-flex rounded-md bg-primary/5 px-2.5 py-1 text-xs font-medium text-primary">
+              {shop.category}
+            </span>
           )}
+        </div>
 
-          {shop.address && (
-            <div className="mt-4 flex items-center gap-2 text-sm text-muted-text">
-              <MapPin size={16} className="shrink-0 text-primary" />
-              <span className="truncate">{shop.address}</span>
-            </div>
-          )}
+        <p className="mt-4 line-clamp-2 min-h-10 text-sm leading-5 text-secondary-text">
+          {shop.bio ||
+            "Discover products and collections from this independent store."}
+        </p>
 
-          <div className="mt-5 flex items-center justify-between border-t border-border pt-4">
-            {shop.followers !== undefined ? (
-              <div className="flex items-center gap-2 text-sm text-secondary-text">
-                <Users size={16} className="text-primary" />
-                <span>{shop.followers.toLocaleString()} Followers</span>
-              </div>
-            ) : (
-              <span className="text-xs text-muted-text">
-                Explore our store
-              </span>
-            )}
+        {shop.address && (
+          <div className="mt-4 flex items-center gap-2 text-xs text-muted-text">
+            <MapPin
+              size={16}
+              className="shrink-0 text-primary"
+            />
 
-            <span className="flex items-center gap-1.5 text-sm font-semibold text-primary transition-all group-hover:gap-2.5">
-              Visit Shop
-              <ArrowUpRight size={17} />
+            <span className="truncate">
+              {shop.address}
             </span>
           </div>
+        )}
+
+        {/* Store statistics */}
+
+        {(followers !== undefined ||
+          productsCount !== undefined ||
+          shop.totalSales !== undefined) && (
+          <div className="mt-5 flex flex-wrap items-center gap-4">
+            {followers !== undefined && (
+              <div className="flex items-center gap-1.5 text-xs text-secondary-text">
+                <Users
+                  size={15}
+                  className="text-primary"
+                />
+
+                {followers.toLocaleString()} Followers
+              </div>
+            )}
+
+            {productsCount !== undefined ? (
+              <div className="flex items-center gap-1.5 text-xs text-secondary-text">
+                <ShoppingBag
+                  size={15}
+                  className="text-primary"
+                />
+
+                {productsCount.toLocaleString()} Products
+              </div>
+            ) : shop.totalSales !== undefined ? (
+              <div className="flex items-center gap-1.5 text-xs text-secondary-text">
+                <ShoppingBag
+                  size={15}
+                  className="text-primary"
+                />
+
+                {shop.totalSales.toLocaleString()} Sold
+              </div>
+            ) : null}
+          </div>
+        )}
+
+        {/* Visit store */}
+
+        <div className="mt-auto pt-5">
+          <Link
+            href={`/shop/${shop.id}`}
+            className="flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 py-3 text-sm font-semibold text-primary-text transition-all hover:border-primary hover:bg-primary hover:text-white"
+          >
+            Visit Store
+
+            <ArrowUpRight size={17} />
+          </Link>
         </div>
-      </Link>
+      </div>
     </article>
   );
 };

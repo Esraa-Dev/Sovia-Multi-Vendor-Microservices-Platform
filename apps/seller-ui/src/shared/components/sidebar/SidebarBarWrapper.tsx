@@ -2,33 +2,113 @@
 
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
-import Box from "../box";
+
 import {
-  ListOrdered,
-  CreditCard,
-  PlusSquare,
-  Package,
-  CalendarPlus,
-  Calendar,
-  Mail,
-  Settings,
   Bell,
-  TicketPercent,
+  Calendar,
+  CalendarPlus,
+  CreditCard,
+  LayoutDashboard,
+  ListOrdered,
   LogOut,
+  Mail,
+  Package,
+  PlusSquare,
+  TicketPercent,
   X,
 } from "lucide-react";
-import Image from "next/image";
+
+import { useSeller } from "@/hooks/useSeller";
+
+const groups = [
+  {
+    title: "Main Menu",
+    items: [
+      {
+        title: "Dashboard",
+        href: "/dashboard",
+        Icon: LayoutDashboard,
+      },
+      {
+        title: "Orders",
+        href: "/orders",
+        Icon: ListOrdered,
+      },
+      {
+        title: "Payments",
+        href: "/payments",
+        Icon: CreditCard,
+      },
+    ],
+  },
+  {
+    title: "Products",
+    items: [
+      {
+        title: "Create Product",
+        href: "/create-product",
+        Icon: PlusSquare,
+      },
+      {
+        title: "All Products",
+        href: "/all-products",
+        Icon: Package,
+      },
+    ],
+  },
+  {
+    title: "Events",
+    items: [
+      {
+        title: "Create Event",
+        href: "/create-event",
+        Icon: CalendarPlus,
+      },
+      {
+        title: "All Events",
+        href: "/all-events",
+        Icon: Calendar,
+      },
+    ],
+  },
+  {
+    title: "Controllers",
+    items: [
+      {
+        title: "Chat",
+        href: "/chat",
+        Icon: Mail,
+      },
+      {
+        title: "Notifications",
+        href: "/notifications",
+        Icon: Bell,
+      },
+    ],
+  },
+  {
+    title: "Extras",
+    items: [
+      {
+        title: "Discount Codes",
+        href: "/discount-codes",
+        Icon: TicketPercent,
+      },
+    ],
+  },
+];
 
 export const Sidebar = {
   Header: ({ children }: { children: React.ReactNode }) => (
-    <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-slate-100">
+    <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-5">
       {children}
     </div>
   ),
 
   Body: ({ children }: { children: React.ReactNode }) => (
-    <div className="flex flex-col gap-5 py-4 overflow-y-auto max-h-[calc(100vh-80px)] scrollbar-none">
+    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-3">
       {children}
     </div>
   ),
@@ -40,165 +120,138 @@ export const Sidebar = {
     title?: string;
     children: React.ReactNode;
   }) => (
-    <div className="flex flex-col gap-0.5">
+    <div className="space-y-1">
       {title && (
-        <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 px-5 mb-1">
+        <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-muted-text">
           {title}
-        </span>
+        </p>
       )}
+
       {children}
     </div>
   ),
 };
 
-export const SidebarItem = ({
+export function SidebarItem({
   title,
   icon,
   isActive,
   href,
+  onClick,
 }: {
   title: string;
   icon: React.ReactNode;
   isActive: boolean;
   href: string;
-}) => {
+  onClick?: () => void;
+}) {
   return (
     <Link
       href={href}
-      className={`relative flex items-center gap-3 px-5 py-2.5 text-sm font-medium transition-all duration-200 group ${
+      onClick={onClick}
+      aria-current={isActive ? "page" : undefined}
+      className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
         isActive
-          ? "text-[#e37937] bg-[#e37937]/8 font-semibold"
-          : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+          ? "bg-primary/10 text-primary"
+          : "text-primary-text hover:bg-surface"
       }`}
     >
-      {isActive && (
-        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-[#e37937] rounded-r-full" />
-      )}
-
-      <div className="flex items-center justify-center w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-110">
+      <span className="flex size-5 shrink-0 items-center justify-center">
         {icon}
-      </div>
+      </span>
 
       <span className="truncate">{title}</span>
     </Link>
   );
-};
+}
 
-const SidebarBarWrapper = ({ onClose }: { onClose?: () => void }) => {
-  const pathName = usePathname();
+export default function SidebarBarWrapper({
+  onClose,
+}: {
+  onClose?: () => void;
+}) {
+  const path = usePathname();
+  const { seller: account } = useSeller();
 
-  const isActive = (route: string) => pathName === route;
+  const logo = "/logo.png";
 
-  const getIconColor = (route: string) =>
-    isActive(route) ? "#e37937" : "#64748b";
+  const active = (href: string) => {
+    if (href === "/dashboard") {
+      return path === "/dashboard";
+    }
+
+    return (
+      path === href ||
+      path.startsWith(href + "/") ||
+      (href === "/orders" && path.startsWith("/order/"))
+    );
+  };
 
   return (
-    <Box className="h-full w-full bg-white border-r border-slate-200/80 flex flex-col shadow-sm">
+    <div className="flex h-full w-full flex-col border-r border-border bg-background">
       <Sidebar.Header>
-        <Link href="/" className="flex items-center">
+        <Link href="/dashboard" onClick={onClose}>
           <Image
-            src="/logo.png"
+            src={logo}
             alt="Esraa Shop"
             width={120}
             height={50}
-            priority
             className="object-contain"
+            priority
           />
         </Link>
-        {onClose && (
-          <button
-            onClick={onClose}
-            className="lg:hidden p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
-          >
-            <X size={20} />
-          </button>
-        )}
+
+        <button
+          aria-label="Close menu"
+          onClick={onClose}
+          className="rounded-lg p-2 text-muted-text hover:bg-surface lg:hidden"
+        >
+          <X size={20} />
+        </button>
       </Sidebar.Header>
 
       <Sidebar.Body>
-        <Sidebar.Menu>
-          <SidebarItem
-            isActive={isActive("/orders")}
-            title="Orders"
-            href="/orders"
-            icon={<ListOrdered size={20} color={getIconColor("/orders")} />}
-          />
-          <SidebarItem
-            isActive={isActive("/payments")}
-            title="Payments"
-            href="/payments"
-            icon={<CreditCard size={20} color={getIconColor("/payments")} />}
-          />
-        </Sidebar.Menu>
+        <div className="flex items-center gap-3 rounded-xl border border-border bg-surface p-3">
+          <div className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 font-semibold text-primary">
+            {account?.name?.charAt(0)?.toUpperCase() || "S"}
+          </div>
 
-        <Sidebar.Menu title="Products">
-          <SidebarItem
-            isActive={isActive("/create-product")}
-            title="Create Product"
-            href="/create-product"
-            icon={<PlusSquare size={20} color={getIconColor("/create-product")} />}
-          />
-          <SidebarItem
-            isActive={isActive("/all-products")}
-            title="All Products"
-            href="/all-products"
-            icon={<Package size={20} color={getIconColor("/all-products")} />}
-          />
-        </Sidebar.Menu>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-primary-text">
+              {account?.name || "Seller Account"}
+            </p>
 
-        <Sidebar.Menu title="Events">
-          <SidebarItem
-            isActive={isActive("/create-event")}
-            title="Create Event"
-            href="/create-event"
-            icon={<CalendarPlus size={20} color={getIconColor("/create-event")} />}
-          />
-          <SidebarItem
-            isActive={isActive("/all-events")}
-            title="All Events"
-            href="/all-events"
-            icon={<Calendar size={20} color={getIconColor("/all-events")} />}
-          />
-        </Sidebar.Menu>
+            <p className="truncate text-xs text-secondary-text">
+              Store Manager
+            </p>
+          </div>
+        </div>
 
-        <Sidebar.Menu title="Controllers">
-          <SidebarItem
-            isActive={isActive("/inbox")}
-            title="Inbox"
-            href="/inbox"
-            icon={<Mail size={20} color={getIconColor("/inbox")} />}
-          />
-          <SidebarItem
-            isActive={isActive("/settings")}
-            title="Settings"
-            href="/settings"
-            icon={<Settings size={20} color={getIconColor("/settings")} />}
-          />
-          <SidebarItem
-            isActive={isActive("/notifications")}
-            title="Notifications"
-            href="/notifications"
-            icon={<Bell size={20} color={getIconColor("/notifications")} />}
-          />
-        </Sidebar.Menu>
-
-        <Sidebar.Menu title="Extras">
-          <SidebarItem
-            isActive={isActive("/discount-codes")}
-            title="Discount Codes"
-            href="/discount-codes"
-            icon={<TicketPercent size={20} color={getIconColor("/discount-codes")} />}
-          />
-          <SidebarItem
-            isActive={false}
-            title="Logout"
-            href="/login"
-            icon={<LogOut size={20} color="#ef4444" />}
-          />
-        </Sidebar.Menu>
+        {groups.map((group) => (
+          <Sidebar.Menu key={group.title} title={group.title}>
+            {group.items.map(({ title, href, Icon }) => (
+              <SidebarItem
+                key={href}
+                title={title}
+                href={href}
+                isActive={active(href)}
+                onClick={onClose}
+                icon={<Icon size={19} />}
+              />
+            ))}
+          </Sidebar.Menu>
+        ))}
       </Sidebar.Body>
-    </Box>
-  );
-};
 
-export default SidebarBarWrapper;
+      <div className="border-t border-border p-3">
+        <SidebarItem
+          title="Logout"
+          href="/login"
+          isActive={false}
+          onClick={onClose}
+          icon={<LogOut size={19} className="text-red-500" />}
+        />
+      </div>
+    </div>
+  );
+}

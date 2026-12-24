@@ -385,7 +385,7 @@ const Signup = () => {
       {activeStep === 1 && (
         <div className="w-full flex justify-center">
           {showOtp ? (
-            <div className="w-full max-w-md space-y-5 rounded-lg border border-border bg-background p-8 shadow-xl">
+            <div >
               <div>
                 <h1 className="text-2xl font-semibold text-primary-text">
                   Verify your email

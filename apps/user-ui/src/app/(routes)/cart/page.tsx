@@ -1,12 +1,14 @@
-'use client';
+"use client";
 
-import { useEffect, useState } from 'react';
-import Image from 'next/image';
-import Link from 'next/link';
+import { useEffect, useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+
 import {
   ChevronRight,
   ShoppingBag,
-  ShoppingCart,
   Minus,
   Plus,
   Trash2,
@@ -14,544 +16,802 @@ import {
   Tag,
   MapPin,
   CreditCard,
-  Truck,
-  ShieldCheck,
+  CheckCircle2,
+  Lock,
   Loader2,
-} from 'lucide-react';
+  Package,
+  Store,
+} from "lucide-react";
 
-import { useStore } from '@/store';
-import { useUser } from '@/hooks/useUser';
-import useLocationTracking from '@/hooks/useLocationTracking';
-import useDeviceTracking from '@/hooks/useDeviceTracking';
-import { useQuery } from '@tanstack/react-query';
-import axiosInstance from '@/utils/axiosInstance';
-import toast from 'react-hot-toast';
-import { useRouter } from 'next/navigation';
+import toast from "react-hot-toast";
+import { isAxiosError } from "axios";
+
+import { useStore } from "@/store";
+import { useUser } from "@/hooks/useUser";
+import useLocationTracking from "@/hooks/useLocationTracking";
+import useDeviceTracking from "@/hooks/useDeviceTracking";
+
+import axiosInstance from "@/utils/axiosInstance";
+
+interface Address {
+  id: string;
+  label: string;
+  street: string;
+  city: string;
+  country: string;
+  zip?: string;
+  isDefault?: boolean;
+}
 
 const CartPage = () => {
-  const cart = useStore((state) => state.cart);
-  const addToCart = useStore((state) => state.addToCart);
-  const removeFromCart = useStore((state) => state.removeFromCart);
-  const deleteFromCart = useStore((state) => state.deleteFromCart);
-  const [loading, setLoading] = useState(false);
   const router = useRouter();
+
   const { user } = useUser();
   const location = useLocationTracking();
   const deviceInfo = useDeviceTracking();
 
-  const [couponCode, setCouponCode] = useState('');
-  const [selectedAddressId, setSelectedAddressId] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('online');
+  const cart = useStore((state) => state.cart);
 
-  const shippingFee = cart.length > 0 ? 5 : 0;
-  const discountAmount = 0;
+  const addToCart = useStore(
+    (state) => state.addToCart
+  );
 
-  const subtotal = cart.reduce((acc, product) => {
-    return acc + product.sale_price * (product.quantity ?? 1);
-  }, 0);
-  const createPaymentSession = async () => {
-    setLoading(true);
-    try {
-      const res = await axiosInstance.post(
-        '/order/api/create-payment-session',
-        {
-          cart,
-          shippingAddressId: selectedAddressId,
-          coupon: couponCode,
-        },
+  const removeFromCart = useStore(
+    (state) => state.removeFromCart
+  );
+
+  const deleteFromCart = useStore(
+    (state) => state.deleteFromCart
+  );
+
+  const [mounted, setMounted] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  const [couponCode, setCouponCode] = useState("");
+  const [selectedShopId, setSelectedShopId] = useState("");
+
+  const [selectedAddressId, setSelectedAddressId] =
+    useState("");
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const addressesQuery = useQuery<Address[]>({
+    queryKey: ["user-addresses", user?.id],
+
+    enabled: Boolean(user?.id),
+
+    queryFn: async () => {
+      const response = await axiosInstance.get(
+        "/get-addresses"
       );
-      const sessionId = res.data.sessionId;
-      router.push(`/checkout?sessionId=${sessionId}`);
+
+      return response.data?.addresses ?? [];
+    },
+  });
+
+  const addresses = addressesQuery.data ?? [];
+
+  useEffect(() => {
+    if (!addresses.length) {
+      setSelectedAddressId("");
+      return;
+    }
+
+    if (
+      !addresses.some(
+        (address) => address.id === selectedAddressId
+      )
+    ) {
+      const defaultAddress = addresses.find(
+        (address) => address.isDefault
+      );
+
+      setSelectedAddressId(
+        defaultAddress?.id ?? addresses[0].id
+      );
+    }
+  }, [addresses, selectedAddressId]);
+
+  const totalQuantity = cart.reduce(
+    (sum, product) =>
+      sum + (product.quantity ?? 1),
+    0
+  );
+
+  const groupedCart = cart.reduce<
+    Record<string, typeof cart>
+  >((groups, product) => {
+    const shopId = product.shopId || "unknown";
+
+    if (!groups[shopId]) {
+      groups[shopId] = [];
+    }
+
+    groups[shopId].push(product);
+
+    return groups;
+  }, {});
+
+  const shopIds = Object.keys(groupedCart).filter((id) => id !== "unknown");
+  const shopCount = shopIds.length;
+  const activeShopId = shopIds.includes(selectedShopId)
+    ? selectedShopId
+    : shopIds[0] ?? "";
+  const checkoutCart = groupedCart[activeShopId] ?? [];
+  const checkoutQuantity = checkoutCart.reduce((sum, product) => sum + (product.quantity ?? 1), 0);
+  const subtotal = checkoutCart.reduce((sum, product) => sum + product.sale_price * (product.quantity ?? 1), 0);
+
+  const invalidItems = checkoutCart.some(
+    (product) =>
+      product.stock <= 0 ||
+      (product.quantity ?? 1) > product.stock ||
+      (product.quantity ?? 1) < 1 ||
+      !product.shopId
+  );
+
+  const checkoutBlockedReason = !user?.id
+    ? null
+    : !checkoutCart.length
+      ? "Please select an available store."
+      : invalidItems
+        ? "Some products in the selected store are unavailable."
+        : addressesQuery.isLoading
+          ? "Loading your shipping addresses..."
+          : addressesQuery.isError
+            ? "Unable to load your shipping addresses. Please try again."
+            : !selectedAddressId || !addresses.some((address) => address.id === selectedAddressId)
+              ? "Please add or select a shipping address to proceed."
+              : null;
+
+  const handleCheckout = async () => {
+    if (loading || !cart.length) {
+      return;
+    }
+
+    if (!user?.id) {
+      router.push("/login");
+      return;
+    }
+
+    if (checkoutBlockedReason) {
+      toast.error(checkoutBlockedReason);
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const response = await axiosInstance.post(
+        "/order/create-payment-session",
+        {
+          cart: checkoutCart.map((product) => ({
+            ...product,
+            quantity: product.quantity ?? 1,
+          })),
+          shippingAddressId: selectedAddressId,
+          coupon: couponCode.trim(),
+          paymentMethod: "online",
+        }
+      );
+
+      const sessionId = response.data?.sessionId;
+
+      if (!sessionId) {
+        throw new Error("Payment session unavailable.");
+      }
+
+      router.push(
+        `/checkout?sessionId=${encodeURIComponent(sessionId)}`
+      );
     } catch (error) {
-      toast.error('Something went wrong. Please try again');
+      const message = isAxiosError(error) ? error.response?.data?.message : undefined;
+      toast.error(typeof message === "string" ? message : "Unable to start checkout. Please try again.");
     } finally {
       setLoading(false);
     }
   };
-  const totalQuantity = cart.reduce((acc, product) => {
-    return acc + (product.quantity ?? 1);
-  }, 0);
 
-  const total = subtotal - discountAmount + shippingFee;
+  if (!mounted) {
+    return (
+      <div className="page-container py-12">
+        <div className="h-8 w-52 animate-pulse rounded bg-border" />
 
-  const increaseQuantity = (productId: string) => {
-    const product = cart.find((item) => item.id === productId);
+        <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="h-96 animate-pulse rounded-xl border border-border bg-surface" />
 
-    if (!product) return;
-
-    const quantity = product.quantity ?? 1;
-
-    if (quantity >= product.stock) return;
-
-    addToCart(product, user, location, deviceInfo);
-  };
-
-  const decreaseQuantity = (productId: string) => {
-    const product = cart.find((item) => item.id === productId);
-
-    if (!product || (product.quantity ?? 1) <= 1) return;
-
-    removeFromCart(productId, user, location, deviceInfo);
-  };
-
-  const deleteProduct = (productId: string) => {
-    deleteFromCart(productId);
-  };
-
-  const {
-    data: addresses = [],
-    isLoading,
-    isError,
-  } = useQuery({
-    queryKey: ['user-addresses'],
-    queryFn: async () => {
-      const response = await axiosInstance.get('/get-addresses');
-      return response.data.addresses;
-    },
-  });
-
-  useEffect(() => {
-    if (addresses.length > 0 && !selectedAddressId) {
-      const defaultAddress = addresses.find(
-        (address: any) => address.isDefault,
-      );
-
-      setSelectedAddressId(defaultAddress?.id);
-    }
-  }, [addresses, selectedAddressId]);
+          <div className="h-80 animate-pulse rounded-xl border border-border bg-surface" />
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <main className="min-h-screen bg-background">
-      <div className="page-container py-8 sm:py-12">
-        <nav className="mb-7 flex items-center gap-2 text-xs text-muted-text">
-          <Link href="/" className="transition hover:text-primary">
-            Home
-          </Link>
-          <ChevronRight size={13} />
-          <span className="text-primary-text">Shopping Cart</span>
-        </nav>
+    <div className="page-container min-h-[60vh] space-y-8 py-8 sm:py-12">
+      <nav className="flex items-center gap-2 text-sm">
+        <Link
+          href="/"
+          className="text-secondary-text hover:text-primary"
+        >
+          Home
+        </Link>
 
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-3 border-b border-border pb-6">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-primary-text sm:text-3xl">
-              Shopping Cart
-            </h1>
-            <p className="mt-2 text-sm text-secondary-text">
-              Review your items before checkout.
-            </p>
-          </div>
+        <ChevronRight size={15} />
 
-          <span className="text-sm text-secondary-text">
-            <strong className="font-semibold text-primary">
-              {totalQuantity}
-            </strong>{' '}
-            items
-          </span>
+        <span className="font-medium text-primary-text">
+          Shopping Cart
+        </span>
+      </nav>
+
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-primary-text sm:text-3xl">
+            Shopping Cart
+          </h1>
+
+          <p className="mt-2 text-sm text-secondary-text">
+            Review your products before checkout.
+          </p>
         </div>
 
-        {cart.length > 0 ? (
-          <div className="grid grid-cols-1 items-start gap-7 xl:grid-cols-[minmax(0,1fr)_340px]">
-            <section className="min-w-0">
-              <div className="overflow-hidden rounded-xl border border-border bg-white">
-                <div className="hidden grid-cols-[minmax(0,1fr)_100px_116px_32px] items-center gap-4 border-b border-border bg-surface px-5 py-4 text-xs font-semibold text-secondary-text lg:grid">
-                  <span>Product</span>
-                  <span>Price</span>
-                  <span>Quantity</span>
-                  <span />
-                </div>
+        <span className="rounded-full bg-primary/10 px-4 py-2 text-sm font-medium text-primary">
+          {totalQuantity} Items
+        </span>
+      </div>
 
-                {cart.map((product, index) => {
-                  const quantity = product.quantity ?? 1;
-                  const outOfStock = product.stock <= 0;
-                  const reachedStock = quantity >= product.stock;
-                  const imageUrl = product.images?.[0]?.url;
-                  return (
-                    <div
-                      key={product.id}
-                      className={`p-4 sm:p-5 ${
-                        index !== cart.length - 1
-                          ? 'border-b border-border'
-                          : ''
-                      }`}
-                    >
-                      <div className="grid grid-cols-1 items-center gap-4 lg:grid-cols-[minmax(0,1fr)_100px_116px_32px] lg:gap-4">
-                        <div className="flex min-w-0 items-center gap-3">
-                          <Link
-                            href={
-                              product.slug
-                                ? `/products/${product.slug}`
-                                : '/products'
-                            }
-                            className="relative h-22 w-22 shrink-0 overflow-hidden rounded-lg bg-surface sm:h-24 sm:w-24"
-                          >
-                            {imageUrl ? (
-                              <Image
-                                src={imageUrl}
-                                alt={product.title}
-                                fill
-                                sizes="96px"
-                                className="object-contain p-2"
-                              />
-                            ) : (
-                              <div className="flex h-full items-center justify-center text-xs text-muted-text">
-                                No image
-                              </div>
-                            )}
-                          </Link>
+      {cart.length === 0 ? (
+        <section className="flex flex-col items-center rounded-2xl border border-dashed border-border bg-surface px-5 py-16 text-center">
+          <div className="flex size-24 items-center justify-center rounded-full bg-primary/10">
+            <ShoppingBag
+              size={44}
+              strokeWidth={1.3}
+              className="text-primary"
+            />
+          </div>
 
-                          <div className="min-w-0">
-                            {product.category && (
-                              <p className="mb-1 text-xs text-secondary-text">
-                                {product.category}
-                              </p>
-                            )}
+          <h2 className="mt-6 text-xl font-semibold text-primary-text">
+            Your shopping cart is empty
+          </h2>
 
+          <p className="mt-3 max-w-sm text-sm leading-6 text-secondary-text">
+            Explore our marketplace and find something
+            you love.
+          </p>
+
+          <Link
+            href="/products"
+            className="mt-6 flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-semibold text-white"
+          >
+            Start Shopping
+            <ArrowRight size={17} />
+          </Link>
+        </section>
+      ) : (
+        <div className="grid items-start gap-7 xl:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="min-w-0 space-y-6">
+            {Object.entries(groupedCart).map(
+              ([shopId, products], shopIndex) => (
+                <section
+                  key={shopId}
+                  className="overflow-hidden rounded-xl border border-border bg-background"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-5 py-4">
+                    <div className="flex items-center gap-2">
+                      <Store
+                        size={19}
+                        className="text-primary"
+                      />
+
+                      {shopId !== "unknown" ? (
+                        <Link
+                          href={`/shop/${shopId}`}
+                          className="text-sm font-semibold text-primary-text hover:text-primary"
+                        >
+                          Store {shopIndex + 1}
+                        </Link>
+                      ) : (
+                        <span className="text-sm font-semibold text-primary-text">
+                          Store unavailable
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs text-secondary-text">
+                        {products.length} Products
+                      </span>
+                      {shopId !== "unknown" && (
+                        <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-primary">
+                          <input
+                            type="radio"
+                            name="checkout-store"
+                            checked={activeShopId === shopId}
+                            disabled={loading}
+                            onChange={() => {
+                              setSelectedShopId(shopId);
+                              setCouponCode("");
+                            }}
+                            className="accent-primary"
+                          />
+                          Checkout this store
+                        </label>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="divide-y divide-border">
+                    {products.map((product) => {
+                      const quantity =
+                        product.quantity ?? 1;
+
+                      const isUnavailable =
+                        product.stock <= 0 ||
+                        quantity > product.stock;
+
+                      return (
+                        <article
+                          key={product.id}
+                          className="flex flex-col gap-4 p-4 sm:p-5 lg:flex-row lg:items-center"
+                        >
+                          <div className="flex min-w-0 flex-1 items-center gap-4">
                             <Link
-                              href={
-                                product.slug
-                                  ? `/products/${product.slug}`
-                                  : '/products'
-                              }
-                              className="line-clamp-2 text-sm font-semibold leading-6 text-primary-text transition hover:text-primary"
+                              href={`/product/${product.slug}`}
+                              className="relative size-24 shrink-0 overflow-hidden rounded-xl border border-border bg-surface"
                             >
-                              {product.title}
+                              {product.images?.[0]?.url ? (
+                                <Image
+                                  src={product.images[0].url}
+                                  alt={product.title}
+                                  fill
+                                  sizes="96px"
+                                  className="object-contain p-2"
+                                />
+                              ) : (
+                                <div className="flex h-full items-center justify-center text-muted-text">
+                                  <Package size={32} />
+                                </div>
+                              )}
                             </Link>
 
-                            <div className="mt-3">
-                              <p className="mb-2 text-sm font-medium text-primary-text">
-                                Colors
-                              </p>
-
-                              <div className="flex items-center gap-2">
-                                {product.colors?.map((color, colorIndex) => (
-                                  <div
-                                    key={`${color}-${colorIndex}`}
-                                    title={color}
-                                    style={{ backgroundColor: color }}
-                                    className="size-6 shrink-0 rounded-full border border-black/10 shadow-sm ring-1 ring-black/5 transition-transform duration-200 hover:scale-110"
-                                  />
-                                ))}
-                              </div>
-                            </div>
-
-                            {product.sizes?.map((size, sizeIndex) => (
-                              <p
-                                key={`${size}-${sizeIndex}`}
-                                className="mt-p1 text-xs text-secondary-text"
+                            <div className="min-w-0 space-y-2">
+                              <Link
+                                href={`/product/${product.slug}`}
+                                className="line-clamp-2 text-sm font-semibold text-primary-text hover:text-primary"
                               >
-                                Size: {size}
-                              </p>
-                            ))}
+                                {product.title}
+                              </Link>
 
-                            <p
-                              className={`mt-2 text-xs font-medium ${
-                                outOfStock ? 'text-red-500' : 'text-emerald-600'
-                              }`}
-                            >
-                              {outOfStock ? 'Out of stock' : 'In stock'}
-                            </p>
-
-                            <div className="mt-2 lg:hidden">
-                              <p className="text-base font-semibold text-primary">
+                              <p className="text-sm font-semibold text-primary">
                                 ${product.sale_price.toFixed(2)}
                               </p>
-                              {product.regular_price > product.sale_price && (
-                                <p className="mt-1 text-xs text-secondary-text line-through">
-                                  ${product.regular_price.toFixed(2)}
+
+                              <div className="flex flex-wrap gap-2">
+                                {product.selectedColor && (
+                                  <span className="rounded-md bg-surface px-2 py-1 text-xs text-secondary-text">
+                                    Color: {product.selectedColor}
+                                  </span>
+                                )}
+
+                                {product.selectedSize && (
+                                  <span className="rounded-md bg-surface px-2 py-1 text-xs text-secondary-text">
+                                    Size: {product.selectedSize}
+                                  </span>
+                                )}
+                              </div>
+
+                              {isUnavailable && (
+                                <p className="text-xs font-medium text-red-600">
+                                  Please review available stock.
                                 </p>
                               )}
-                              <p className="mt-1 text-xs text-secondary-text">
-                                Item total: $
-                                {(product.sale_price * quantity).toFixed(2)}
-                              </p>
                             </div>
                           </div>
-                        </div>
 
-                        <div className="hidden lg:block">
-                          <p className="text-sm font-semibold text-primary-text">
-                            ${product.sale_price.toFixed(2)}
-                          </p>
-                          {product.regular_price > product.sale_price && (
-                            <p className="mt-1 text-xs text-secondary-text line-through">
-                              ${product.regular_price.toFixed(2)}
-                            </p>
-                          )}
-                          <p className="mt-1 text-xs text-secondary-text">
-                            × {quantity}
-                          </p>
-                        </div>
+                          <div className="flex shrink-0 flex-wrap items-center justify-between gap-4 lg:justify-end">
+                            <div className="flex items-center overflow-hidden rounded-lg border border-border">
+                              <button
+                                type="button"
+                                aria-label="Decrease quantity"
+                                disabled={
+                                  quantity <= 1 || loading
+                                }
+                                onClick={() =>
+                                  removeFromCart(
+                                    product.id,
+                                    user,
+                                    location,
+                                    deviceInfo
+                                  )
+                                }
+                                className="flex size-9 cursor-pointer items-center justify-center hover:bg-surface disabled:opacity-40"
+                              >
+                                <Minus size={15} />
+                              </button>
 
-                        <div className="flex items-center justify-between gap-3 lg:block">
-                          <div className="text-xs text-secondary-text lg:hidden">
-                            Quantity
-                          </div>
+                              <span className="flex h-9 min-w-10 items-center justify-center border-x border-border text-sm font-semibold text-primary-text">
+                                {quantity}
+                              </span>
 
-                          <div className="inline-flex h-9 items-center rounded-lg border border-border">
-                            <button
-                              type="button"
-                              aria-label={`Decrease ${product.title} quantity`}
-                              disabled={quantity <= 1}
-                              onClick={() => decreaseQuantity(product.id)}
-                              className="flex h-full w-8 cursor-pointer items-center justify-center text-secondary-text transition hover:text-primary disabled:cursor-not-allowed disabled:opacity-30"
-                            >
-                              <Minus size={14} />
-                            </button>
+                              <button
+                                type="button"
+                                aria-label="Increase quantity"
+                                disabled={
+                                  quantity >= product.stock ||
+                                  loading
+                                }
+                                onClick={() =>
+                                  addToCart(
+                                    product,
+                                    user,
+                                    location,
+                                    deviceInfo,
+                                    1
+                                  )
+                                }
+                                className="flex size-9 cursor-pointer items-center justify-center hover:bg-surface disabled:opacity-40"
+                              >
+                                <Plus size={15} />
+                              </button>
+                            </div>
 
-                            <span className="w-8 text-center text-sm font-medium text-primary-text">
-                              {quantity}
+                            <span className="min-w-20 text-right text-sm font-bold text-primary-text">
+                              $
+                              {(
+                                product.sale_price *
+                                quantity
+                              ).toFixed(2)}
                             </span>
 
                             <button
                               type="button"
-                              aria-label={`Increase ${product.title} quantity`}
-                              disabled={outOfStock || reachedStock}
-                              onClick={() => increaseQuantity(product.id)}
-                              className="flex h-full w-8 cursor-pointer items-center justify-center text-secondary-text transition hover:text-primary disabled:cursor-not-allowed disabled:opacity-30"
+                              disabled={loading}
+                              aria-label={`Remove ${product.title}`}
+                              onClick={() => {
+                                deleteFromCart(product.id);
+
+                                toast.success(
+                                  "Product removed from cart."
+                                );
+                              }}
+                              className="flex size-9 cursor-pointer items-center justify-center rounded-lg border border-border text-muted-text hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
                             >
-                              <Plus size={14} />
+                              <Trash2 size={16} />
                             </button>
                           </div>
-                        </div>
+                        </article>
+                      );
+                    })}
+                  </div>
 
-                        <button
-                          type="button"
-                          onClick={() => deleteProduct(product.id)}
-                          aria-label={`Remove ${product.title} from cart`}
-                          className="hidden h-9 w-9 cursor-pointer items-center justify-center text-muted-text transition hover:text-red-500 lg:flex"
-                        >
-                          <Trash2 size={17} />
-                        </button>
+                  <div className="flex items-center justify-between border-t border-border px-5 py-4">
+                    <span className="text-sm text-secondary-text">
+                      Store Subtotal
+                    </span>
 
-                        <button
-                          type="button"
-                          onClick={() => deleteProduct(product.id)}
-                          className="flex w-fit cursor-pointer items-center gap-1.5 text-xs text-muted-text transition hover:text-red-500 lg:hidden"
-                        >
-                          <Trash2 size={14} />
-                          Remove from cart
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="mt-5 flex justify-end">
-                <Link
-                  href="/products"
-                  className="inline-flex items-center gap-2 text-sm font-medium text-primary transition hover:underline"
-                >
-                  Continue Shopping
-                  <ArrowRight size={16} />
-                </Link>
-              </div>
-            </section>
-
-            <aside className="rounded-xl border border-border bg-white p-5 sm:p-6">
-              <div className="mb-5 flex items-center gap-2">
-                <ShoppingBag size={20} className="text-primary" />
-                <h2 className="text-lg font-semibold text-primary-text">
-                  Order Summary
-                </h2>
-              </div>
-
-              <div className="space-y-3 border-b border-border pb-5">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-secondary-text">
-                    Subtotal ({totalQuantity} items)
-                  </span>
-                  <span className="font-semibold text-primary-text">
-                    ${subtotal.toFixed(2)}
-                  </span>
-                </div>
-
-                {discountAmount > 0 && (
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-secondary-text">Discount</span>
-                    <span className="font-medium text-emerald-600">
-                      -${discountAmount.toFixed(2)}
+                    <span className="font-semibold text-primary-text">
+                      $
+                      {products
+                        .reduce(
+                          (sum, product) =>
+                            sum +
+                            product.sale_price *
+                              (product.quantity ?? 1),
+                          0
+                        )
+                        .toFixed(2)}
                     </span>
                   </div>
-                )}
+                </section>
+              )
+            )}
 
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-secondary-text">Shipping</span>
-                  <span className="font-medium text-primary-text">
-                    ${shippingFee.toFixed(2)}
-                  </span>
+            <section className="space-y-5 rounded-xl border border-border bg-background p-5 sm:p-6">
+              <div className="flex items-center gap-3">
+                <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <MapPin size={21} />
+                </div>
+
+                <div>
+                  <h2 className="font-semibold text-primary-text">
+                    Shipping Address
+                  </h2>
+
+                  <p className="mt-1 text-xs text-secondary-text">
+                    Select where to deliver your order.
+                  </p>
                 </div>
               </div>
 
-              <div className="space-y-5 py-5">
-                <div>
-                  <label
-                    htmlFor="coupon"
-                    className="mb-2 flex items-center gap-2 text-sm font-medium text-primary-text"
+              {!user?.id ? (
+                <div className="rounded-lg border border-border bg-surface p-4">
+                  <p className="text-sm text-secondary-text">
+                    Sign in to select a delivery address.
+                  </p>
+
+                  <Link
+                    href="/login"
+                    className="mt-3 inline-flex rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white"
                   >
-                    <Tag size={16} className="text-primary" />
-                    Have a Coupon?
-                  </label>
+                    Sign In
+                  </Link>
+                </div>
+              ) : addressesQuery.isLoading ? (
+                <div className="flex items-center justify-center gap-2 py-8 text-sm text-secondary-text">
+                  <Loader2
+                    size={18}
+                    className="animate-spin text-primary"
+                  />
 
-                  <div className="flex gap-2">
-                    <input
-                      id="coupon"
-                      type="text"
-                      value={couponCode}
-                      onChange={(e) => setCouponCode(e.target.value)}
-                      placeholder="Enter coupon code"
-                      className="h-10 min-w-0 flex-1 rounded-lg border border-border bg-white px-3 text-sm text-primary-text outline-none transition focus:border-primary"
-                    />
+                  Loading addresses...
+                </div>
+              ) : addressesQuery.isError ? (
+                <div className="rounded-lg border border-border bg-surface p-4">
+                  <p className="text-sm text-secondary-text">
+                    Unable to load your addresses.
+                  </p>
 
-                    <button
-                      type="button"
-                      disabled
-                      className="h-10 shrink-0 rounded-lg bg-primary px-4 text-xs font-semibold text-white opacity-50"
+                  <button
+                    type="button"
+                    onClick={() => addressesQuery.refetch()}
+                    className="mt-3 text-sm font-medium text-primary"
+                  >
+                    Try Again
+                  </button>
+                </div>
+              ) : addresses.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-border p-6 text-center">
+                  <p className="text-sm text-secondary-text">
+                    You have not added a shipping address.
+                  </p>
+
+                  <Link
+                    href="/profile"
+                    className="mt-3 inline-flex text-sm font-medium text-primary"
+                  >
+                    Manage Addresses
+                  </Link>
+                </div>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {addresses.map((address) => (
+                    <label
+                      key={address.id}
+                      className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition ${
+                        selectedAddressId === address.id
+                          ? "border-primary bg-primary/5"
+                          : "border-border hover:border-primary/50"
+                      }`}
                     >
-                      Apply
-                    </button>
-                  </div>
+                      <input
+                        type="radio"
+                        name="shipping-address"
+                        checked={
+                          selectedAddressId === address.id
+                        }
+                        disabled={loading}
+                        onChange={() =>
+                          setSelectedAddressId(address.id)
+                        }
+                        className="mt-1 accent-primary"
+                      />
+
+                      <div className="min-w-0 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-primary-text">
+                            {address.label}
+                          </span>
+
+                          {address.isDefault && (
+                            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                              Default
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="break-words text-sm leading-6 text-secondary-text">
+                          {address.street}
+                          <br />
+                          {address.city}, {address.country}
+                          {address.zip && ` ${address.zip}`}
+                        </p>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              )}
+
+              {user?.id && addresses.length > 0 && (
+                <Link
+                  href="/profile"
+                  className="inline-flex text-sm font-medium text-primary hover:underline"
+                >
+                  Manage Addresses
+                </Link>
+              )}
+            </section>
+
+            <section className="space-y-4 rounded-xl border border-border bg-background p-5 sm:p-6">
+              <div className="flex items-center gap-3">
+                <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <CreditCard size={21} />
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="shipping-address"
-                    className="mb-2 flex items-center gap-2 text-sm font-medium text-primary-text"
-                  >
-                    <MapPin size={16} className="text-primary" />
-                    Shipping Address
-                  </label>
+                  <h2 className="font-semibold text-primary-text">
+                    Payment Method
+                  </h2>
 
-                  <select
-                    id="shipping-address"
-                    value={selectedAddressId}
-                    onChange={(e) => setSelectedAddressId(e.target.value)}
-                    disabled={isLoading || addresses.length === 0}
-                    className="h-11 w-full cursor-pointer rounded-lg border border-border bg-white px-3 text-sm text-primary-text outline-none focus:border-primary"
-                  >
-                    <option value="">
-                      {isLoading
-                        ? 'Loading addresses...'
-                        : 'Select shipping address'}
-                    </option>
+                  <p className="mt-1 text-xs text-secondary-text">
+                    Complete your payment securely.
+                  </p>
+                </div>
+              </div>
 
-                    {addresses.map((address: any) => (
-                      <option key={address.id} value={address.id}>
-                        {address.street}, {address.city}, {address.country}
-                      </option>
-                    ))}
-                  </select>
+              <div className="flex items-center gap-3 rounded-xl border border-primary bg-primary/5 p-4">
+                <CreditCard
+                  size={23}
+                  className="text-primary"
+                />
 
-                  {isError && (
-                    <p className="mt-2 text-xs text-red-500">
-                      Failed to load addresses.
-                    </p>
-                  )}
+                <div className="flex-1">
+                  <p className="text-sm font-semibold text-primary-text">
+                    Online Payment
+                  </p>
 
-                  {!isLoading && addresses.length === 0 && (
-                    <p className="mt-2 text-xs text-muted-text">
-                      No saved addresses. Please add an address first.
-                    </p>
-                  )}
-
-                  <p className="mt-2 text-xs text-muted-text">
-                    Your saved addresses will appear here.
+                  <p className="mt-1 text-xs text-secondary-text">
+                    Selected · Enter your card details on the next page.
                   </p>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="payment-method"
-                    className="mb-2 flex items-center gap-2 text-sm font-medium text-primary-text"
-                  >
-                    <CreditCard size={16} className="text-primary" />
-                    Payment Method
-                  </label>
-
-                  <select
-                    id="payment-method"
-                    value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value)}
-                    className="h-11 w-full cursor-pointer rounded-lg border border-border bg-white px-3 text-sm text-primary-text outline-none focus:border-primary"
-                  >
-                    <option value="online">Online Payment</option>
-                    <option value="cash_on_delivery">Cash on Delivery</option>
-                  </select>
-                </div>
+                <CheckCircle2
+                  size={20}
+                  className="shrink-0 text-primary"
+                  aria-label="Selected payment method"
+                />
               </div>
-
-              <div className="border-t border-border pt-5">
-                <div className="mb-1 flex items-center justify-between">
-                  <span className="text-base font-semibold text-primary-text">
-                    Total
-                  </span>
-                  <span className="text-2xl font-bold text-primary">
-                    ${total.toFixed(2)}
-                  </span>
-                </div>
-
-                <p className="mb-5 text-right text-xs text-muted-text">
-                  Including shipping, excluding applicable taxes
-                </p>
-
-                <button
-                  type="button"
-                  onClick={createPaymentSession}
-                  disabled={loading || !selectedAddressId}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {loading && <Loader2 className="animate-spin w-5 h-5" />}
-                  <span>
-                    {loading ? 'Redirecting...' : 'Proceed to Checkout'}
-                  </span>
-                  {!loading && <ArrowRight size={17} />}
-                </button>
-
-                <p className="mt-2 text-center text-xs text-muted-text">
-                  Checkout integration pending
-                </p>
-              </div>
-
-              <div className="mt-5 space-y-2 border-t border-border pt-5">
-                <div className="flex items-center gap-2 text-xs text-secondary-text">
-                  <ShieldCheck size={16} className="text-primary" />
-                  Secure checkout
-                </div>
-
-                <div className="flex items-center gap-2 text-xs text-secondary-text">
-                  <Truck size={16} className="text-primary" />
-                  Shipping options shown at checkout
-                </div>
-              </div>
-            </aside>
-          </div>
-        ) : (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-surface px-6 py-18 text-center">
-            <ShoppingCart
-              size={40}
-              strokeWidth={1.4}
-              className="mb-4 text-primary"
-            />
-
-            <h2 className="text-lg font-semibold text-primary-text">
-              Your cart is empty
-            </h2>
-
-            <p className="mt-2 max-w-sm text-sm text-secondary-text">
-              Discover products you love and add them to your cart.
-            </p>
+            </section>
 
             <Link
               href="/products"
-              className="mt-6 inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-medium text-white transition hover:brightness-95"
+              className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
             >
-              Explore Products
+              Continue Shopping
               <ArrowRight size={16} />
             </Link>
           </div>
-        )}
-      </div>
-    </main>
+
+          <aside className="space-y-5 rounded-xl border border-border bg-background p-5 shadow-sm xl:sticky xl:top-28">
+            <h2 className="border-b border-border pb-4 text-lg font-semibold text-primary-text">
+              Order Summary
+            </h2>
+
+            {shopCount > 1 && (
+              <p className="rounded-lg bg-primary/5 p-3 text-xs leading-5 text-secondary-text">
+                Checkout covers the selected store only. Products from other stores remain in your cart.
+              </p>
+            )}
+
+            <div className="space-y-4">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-secondary-text">
+                  Items
+                </span>
+
+                <span className="font-medium text-primary-text">
+                  {checkoutQuantity}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-secondary-text">
+                  Stores
+                </span>
+
+                <span className="font-medium text-primary-text">
+                  {checkoutCart.length ? 1 : 0} of {shopCount}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-secondary-text">
+                  Subtotal
+                </span>
+
+                <span className="font-medium text-primary-text">
+                  ${subtotal.toFixed(2)}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 text-sm">
+                <span className="text-secondary-text">
+                  Shipping
+                </span>
+
+                <span className="text-right text-xs text-muted-text">
+                  Calculated at checkout
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-3 border-y border-border py-5">
+              <label
+                htmlFor="coupon-code"
+                className="flex items-center gap-2 text-sm font-semibold text-primary-text"
+              >
+                <Tag
+                  size={17}
+                  className="text-primary"
+                />
+
+                Discount Code
+              </label>
+
+              <input
+                id="coupon-code"
+                value={couponCode}
+                disabled={loading}
+                onChange={(event) =>
+                  setCouponCode(event.target.value)
+                }
+                placeholder="Enter coupon code"
+                className="h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm text-primary-text outline-none focus:border-primary"
+              />
+
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-semibold text-primary-text">
+                Estimated Total
+              </span>
+
+              <span className="text-2xl font-bold text-primary">
+                ${subtotal.toFixed(2)}
+              </span>
+            </div>
+
+        
+
+            {checkoutBlockedReason && (
+              <p role="status" className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs leading-5 text-primary-text">
+                {checkoutBlockedReason}
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={handleCheckout}
+              disabled={loading || Boolean(checkoutBlockedReason)}
+              className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {loading ? (
+                <>
+                  <Loader2
+                    size={19}
+                    className="animate-spin"
+                  />
+
+                  Preparing Checkout...
+                </>
+              ) : (
+                <>
+                  {user?.id
+                    ? "Proceed to Checkout"
+                    : "Sign In to Checkout"}
+
+                  <ArrowRight size={18} />
+                </>
+              )}
+            </button>
+
+            <div className="flex items-center justify-center gap-2 text-xs text-muted-text">
+              <Lock size={14} />
+              Secure Checkout
+            </div>
+          </aside>
+        </div>
+      )}
+    </div>
   );
 };
 

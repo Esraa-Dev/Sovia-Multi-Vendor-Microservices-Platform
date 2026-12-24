@@ -1,0 +1,1 @@
+export default function Loading(){return <div role="status" className="grid min-h-[50vh] place-items-center"><div className="flex flex-col items-center gap-3"><div className="size-9 animate-spin rounded-full border-2 border-border border-t-primary"/><p className="text-sm text-secondary-text">Loading...</p></div></div>}

@@ -1,333 +1,295 @@
 
-'use client';
+"use client";
 
-import Image from 'next/image';
-import Link from 'next/link';
+import { useEffect, useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+
 import {
-  ChevronRight,
   Heart,
-  Minus,
-  Plus,
-  ShoppingBag,
+  ShoppingCart,
   Trash2,
+  Package,
   ArrowRight,
-} from 'lucide-react';
-import { useStore } from '@/store';
-import { useUser } from '@/hooks/useUser';
-import useLocationTracking from '@/hooks/useLocationTracking';
-import useDeviceTracking from '@/hooks/useDeviceTracking';
+  ChevronRight,
+  Check,
+} from "lucide-react";
+
+import toast from "react-hot-toast";
+
+import { useStore } from "@/store";
+import { useUser } from "@/hooks/useUser";
+import useLocationTracking from "@/hooks/useLocationTracking";
+import useDeviceTracking from "@/hooks/useDeviceTracking";
 
 const WishlistPage = () => {
+  const [mounted, setMounted] = useState(false);
+
   const wishlist = useStore((state) => state.wishlist);
-  const removeFromWishlist = useStore((state) => state.removeFromWishlist);
-  const addToCart = useStore((state) => state.addToCart);
+  const cart = useStore((state) => state.cart);
+
+
+  const removeFromWishlist = useStore(
+    (state) => state.removeFromWishlist
+  );
 
   const { user } = useUser();
   const location = useLocationTracking();
   const deviceInfo = useDeviceTracking();
 
-  const decreaseQuantity = (id: string) => {
-    useStore.setState((state) => ({
-      wishlist: state.wishlist.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              quantity: Math.max(1, (item.quantity ?? 1) - 1),
-            }
-          : item,
-      ),
-    }));
-  };
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
-  const increaseQuantity = (id: string) => {
-    useStore.setState((state) => ({
-      wishlist: state.wishlist.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              quantity: Math.min(
-                item.stock,
-                (item.quantity ?? 1) + 1,
-              ),
-            }
-          : item,
-      ),
-    }));
-  };
+  if (!mounted) {
+    return (
+      <div className="page-container py-10">
+        <div className="h-8 w-48 animate-pulse rounded bg-border" />
+
+        <div className="mt-8 space-y-4">
+          {Array.from({ length: 3 }).map(
+            (_, index) => (
+              <div
+                key={index}
+                className="h-32 animate-pulse rounded-xl border border-border bg-surface"
+              />
+            )
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <main className="min-h-screen bg-background">
-      <div className="page-container py-8 sm:py-12">
-        <nav className="mb-7 flex items-center gap-2 text-xs text-muted-text">
-          <Link href="/" className="transition hover:text-primary">
-            Home
-          </Link>
-          <ChevronRight size={13} />
-          <span className="text-primary-text">Wishlist</span>
-        </nav>
+    <div className="page-container min-h-[60vh] space-y-8 py-8 sm:py-12">
+      <nav className="flex items-center gap-2 text-sm">
+        <Link
+          href="/"
+          className="text-secondary-text hover:text-primary"
+        >
+          Home
+        </Link>
 
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-3 border-b border-border pb-6">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-primary-text sm:text-3xl">
-              My Wishlist
-            </h1>
-            <p className="mt-2 text-sm text-secondary-text">
-              Products you&apos;ve saved for later.
-            </p>
-          </div>
+        <ChevronRight size={15} />
 
-          <span className="text-sm text-secondary-text">
-            <strong className="font-semibold text-primary">
-              {wishlist.length}
-            </strong>{' '}
-            items
-          </span>
+        <span className="font-medium text-primary-text">
+          Wishlist
+        </span>
+      </nav>
+
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight text-primary-text sm:text-3xl">
+            <Heart
+              size={28}
+              className="text-primary"
+            />
+
+            My Wishlist
+          </h1>
+
+          <p className="mt-2 text-sm text-secondary-text">
+            Keep your favorite products in one place.
+          </p>
         </div>
 
-        {wishlist.length > 0 ? (
-          <>
-            <div className="overflow-hidden rounded-xl border border-border bg-white">
-              <div className="hidden grid-cols-[minmax(0,1fr)_120px_130px_150px_36px] items-center gap-5 border-b border-border bg-surface px-6 py-4 text-xs font-semibold text-secondary-text lg:grid">
-                <span>Product</span>
-                <span>Price</span>
-                <span>Quantity</span>
-                <span>Action</span>
-                <span />
-              </div>
+        <span className="rounded-full bg-primary/10 px-4 py-2 text-sm font-medium text-primary">
+          {wishlist.length}{" "}
+          {wishlist.length === 1 ? "Item" : "Items"}
+        </span>
+      </div>
 
-              {wishlist.map((product) => {
-                const quantity = product.quantity ?? 1;
-                const price = Number(
-                  product.sale_price ?? product.regular_price,
-                );
-                const imageUrl = product.images?.[0]?.url;
-                const isOutOfStock = product.stock <= 0;
-                const reachedStock = quantity >= product.stock;
+      {wishlist.length === 0 ? (
+        <div className="flex flex-col items-center rounded-2xl border border-dashed border-border bg-surface px-5 py-16 text-center">
+          <div className="flex size-24 items-center justify-center rounded-full bg-primary/10">
+            <Heart
+              size={44}
+              strokeWidth={1.3}
+              className="text-primary"
+            />
+          </div>
 
-                return (
-                  <div
-                    key={product.id}
-                    className="border-b border-border px-4 py-5 last:border-b-0 sm:px-6"
-                  >
-                    <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_120px_130px_150px_36px] lg:gap-5">
-                      <div className="flex min-w-0 items-center gap-4">
-                        <Link
-                          href={`/products/${product.slug}`}
-                          className="relative h-22 w-22 shrink-0 overflow-hidden rounded-lg bg-surface sm:h-24 sm:w-24"
-                        >
-                          {imageUrl ? (
-                            <Image
-                              src={imageUrl}
-                              alt={product.title}
-                              fill
-                              sizes="96px"
-                              className="object-contain p-2"
-                            />
-                          ) : (
-                            <div className="flex h-full items-center justify-center text-xs text-muted-text">
-                              No image
-                            </div>
-                          )}
-                        </Link>
+          <h2 className="mt-6 text-xl font-semibold text-primary-text">
+            Your wishlist is empty
+          </h2>
 
-                        <div className="min-w-0">
-                          {product.category && (
-                            <p className="mb-1 text-xs text-secondary-text">
-                              {product.category}
-                            </p>
-                          )}
+          <p className="mt-3 max-w-sm text-sm leading-6 text-secondary-text">
+            Discover products you love and save them
+            here for later.
+          </p>
 
-                          <Link
-                            href={`/products/${product.slug}`}
-                            className="line-clamp-2 text-sm font-semibold text-primary-text transition-colors hover:text-primary"
-                          >
-                            {product.title}
-                          </Link>
+          <Link
+            href="/products"
+            className="mt-6 flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-semibold text-white"
+          >
+            Explore Products
+            <ArrowRight size={17} />
+          </Link>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-border bg-background">
+          <div className="hidden grid-cols-[minmax(0,1fr)_140px_130px_180px_50px] gap-4 border-b border-border bg-surface px-6 py-4 text-xs font-semibold uppercase tracking-wide text-secondary-text lg:grid">
+            <span>Product</span>
+            <span>Price</span>
+            <span>Availability</span>
+            <span>Action</span>
+            <span />
+          </div>
 
-                          {product.colors?.map((color, index) => (
-                            <p
-                              key={`${color}-${index}`}
-                              className="mt-1.5 text-xs text-secondary-text"
-                            >
-                              Color: {color}
-                            </p>
-                          ))}
+          <div className="divide-y divide-border">
+            {wishlist.map((product) => {
+              const isInCart = cart.some(
+                (item) => item.id === product.id
+              );
 
-                          {product.sizes?.map((size, index) => (
-                            <p
-                              key={`${size}-${index}`}
-                              className="mt-1 text-xs text-secondary-text"
-                            >
-                              Size: {size}
-                            </p>
-                          ))}
+              const isOutOfStock = product.stock <= 0;
 
-                          <span
-                            className={`mt-2 inline-flex items-center gap-1.5 text-xs ${
-                              isOutOfStock
-                                ? 'text-red-500'
-                                : 'text-emerald-600'
-                            }`}
-                          >
-                            <span
-                              className={`h-1.5 w-1.5 rounded-full ${
-                                isOutOfStock
-                                  ? 'bg-red-500'
-                                  : 'bg-emerald-500'
-                              }`}
-                            />
-                            {isOutOfStock ? 'Out of stock' : 'In stock'}
-                          </span>
+              const hasOptions =
+                Boolean(product.colors?.length) ||
+                Boolean(product.sizes?.length);
 
-                          <div className="mt-2 lg:hidden">
-                            <p className="text-base font-semibold text-primary-text">
-                              ${price.toFixed(2)}
-                            </p>
-
-                            {product.regular_price > price && (
-                              <p className="text-xs text-secondary-text line-through">
-                                ${product.regular_price.toFixed(2)}
-                              </p>
-                            )}
-                          </div>
+              return (
+                <article
+                  key={product.id}
+                  className="grid items-center gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_140px_130px_180px_50px]"
+                >
+                  <div className="flex min-w-0 items-center gap-4">
+                    <Link
+                      href={`/product/${product.slug}`}
+                      className="relative size-24 shrink-0 overflow-hidden rounded-xl border border-border bg-surface"
+                    >
+                      {product.images?.[0]?.url ? (
+                        <Image
+                          src={product.images[0].url}
+                          alt={product.title}
+                          fill
+                          sizes="96px"
+                          className="object-contain p-2"
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-muted-text">
+                          <Package size={30} />
                         </div>
-                      </div>
+                      )}
+                    </Link>
 
-                      <div className="hidden lg:block">
-                        <p className="text-base font-semibold text-primary-text">
-                          ${price.toFixed(2)}
+                    <div className="min-w-0 space-y-2">
+                      <Link
+                        href={`/product/${product.slug}`}
+                        className="line-clamp-2 text-sm font-semibold text-primary-text hover:text-primary sm:text-base"
+                      >
+                        {product.title}
+                      </Link>
+
+                      {product.category && (
+                        <p className="text-xs text-secondary-text">
+                          {product.category}
                         </p>
+                      )}
+                    </div>
+                  </div>
 
-                        {product.regular_price > price && (
-                          <p className="mt-1 text-xs text-secondary-text line-through">
-                            ${product.regular_price.toFixed(2)}
-                          </p>
-                        )}
-                      </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-primary">
+                      ${product.sale_price.toFixed(2)}
+                    </span>
 
-                      <div className="flex items-center justify-between gap-3 sm:justify-end lg:justify-start">
-                        <span className="text-xs text-secondary-text lg:hidden">
-                          Quantity
-                        </span>
+                    {product.regular_price >
+                      product.sale_price && (
+                      <span className="text-xs text-secondary-text line-through">
+                        ${product.regular_price.toFixed(2)}
+                      </span>
+                    )}
+                  </div>
 
-                        <div className="flex h-9 items-center rounded-lg border border-border">
-                          <button
-                            type="button"
-                            aria-label={`Decrease ${product.title} quantity`}
-                            disabled={quantity <= 1}
-                            onClick={() => decreaseQuantity(product.id)}
-                            className="flex h-full w-8 cursor-pointer items-center justify-center text-secondary-text hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                          >
-                            <Minus size={14} />
-                          </button>
+                  <div>
+                    <span
+                      className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${
+                        isOutOfStock
+                          ? "bg-red-50 text-red-600"
+                          : "bg-emerald-50 text-emerald-700"
+                      }`}
+                    >
+                      {isOutOfStock
+                        ? "Out of Stock"
+                        : "In Stock"}
+                    </span>
+                  </div>
 
-                          <span className="w-7 text-center text-sm font-medium text-primary-text">
-                            {quantity}
-                          </span>
-
-                          <button
-                            type="button"
-                            aria-label={`Increase ${product.title} quantity`}
-                            disabled={isOutOfStock || reachedStock}
-                            onClick={() => increaseQuantity(product.id)}
-                            className="flex h-full w-8 cursor-pointer items-center justify-center text-secondary-text hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                          >
-                            <Plus size={14} />
-                          </button>
-                        </div>
-                      </div>
-
+                  <div>
+                    {isInCart ? (
+                      <Link
+                        href="/cart"
+                        className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-primary/20 bg-primary/5 px-4 py-2.5 text-sm font-medium text-primary"
+                      >
+                        <Check size={16} />
+                        View Cart
+                      </Link>
+                    ) : (
                       <button
                         type="button"
                         disabled={isOutOfStock}
-                        onClick={() =>
-                          addToCart(
-                            product,
-                            user,
-                            location,
-                            deviceInfo,
-                            quantity,
-                          )
-                        }
-                        className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-4 text-xs font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 sm:col-span-2 lg:col-span-1"
+                        onClick={() => {
+                          window.location.assign(
+                            `/product/${encodeURIComponent(product.slug)}`
+                          );
+                        }}
+                        className="flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        <ShoppingBag size={16} />
-                        Add to Cart
-                      </button>
+                        <ShoppingCart size={16} />
 
-                      <button
-                        type="button"
-                        aria-label={`Remove ${product.title} from wishlist`}
-                        onClick={() =>
-                          removeFromWishlist(
-                            product.id,
-                            user,
-                            location,
-                            deviceInfo,
-                          )
-                        }
-                        className="hidden h-9 w-9 cursor-pointer items-center justify-center text-muted-text transition hover:text-red-500 lg:flex"
-                      >
-                        <Trash2 size={17} />
+                        {hasOptions
+                          ? "Select Options"
+                          : "View Product"}
                       </button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          removeFromWishlist(
-                            product.id,
-                            user,
-                            location,
-                            deviceInfo,
-                          )
-                        }
-                        className="flex cursor-pointer items-center justify-center gap-1.5 text-xs text-muted-text hover:text-red-500 sm:col-span-2 lg:hidden"
-                      >
-                        <Trash2 size={14} />
-                        Remove from wishlist
-                      </button>
-                    </div>
+                    )}
                   </div>
-                );
-              })}
-            </div>
 
-            <div className="mt-6 flex justify-end">
-              <Link
-                href="/products"
-                className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
-              >
-                Continue Shopping
-                <ArrowRight size={16} />
-              </Link>
-            </div>
-          </>
-        ) : (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-surface px-6 py-16 text-center">
-            <Heart
-              size={38}
-              strokeWidth={1.4}
-              className="mb-4 text-primary"
-            />
+                  <button
+                    type="button"
+                    aria-label={`Remove ${product.title}`}
+                    onClick={() => {
+                      removeFromWishlist(
+                        product.id,
+                        user,
+                        location,
+                        deviceInfo
+                      );
 
-            <h2 className="text-lg font-semibold text-primary-text">
-              Your wishlist is empty
-            </h2>
-
-            <p className="mt-2 max-w-sm text-sm text-secondary-text">
-              Explore our collection and save the products you love.
-            </p>
-
-            <Link
-              href="/products"
-              className="mt-6 rounded-lg bg-primary px-5 py-3 text-sm font-medium text-white transition hover:brightness-95"
-            >
-              Explore Products
-            </Link>
+                      toast.success(
+                        "Removed from wishlist."
+                      );
+                    }}
+                    className="flex size-10 cursor-pointer items-center justify-center rounded-lg border border-border text-muted-text transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                </article>
+              );
+            })}
           </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <Link
+          href="/products"
+          className="text-sm font-medium text-primary hover:underline"
+        >
+          Continue Shopping
+        </Link>
+
+        {cart.length > 0 && (
+          <Link
+            href="/cart"
+            className="flex items-center gap-2 rounded-lg border border-border bg-background px-5 py-3 text-sm font-medium text-primary-text hover:border-primary hover:text-primary"
+          >
+            <ShoppingCart size={17} />
+            View Shopping Cart
+          </Link>
         )}
       </div>
-    </main>
+    </div>
   );
 };
 

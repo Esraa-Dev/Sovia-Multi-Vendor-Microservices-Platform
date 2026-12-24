@@ -2,53 +2,56 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { MapPin, Plus, Trash2, X } from "lucide-react";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+
+import {
+  MapPin,
+  Plus,
+  Trash2,
+  Home,
+  Briefcase,
+  Loader2,
+  X,
+  CheckCircle2,
+} from "lucide-react";
+
+import toast from "react-hot-toast";
 import axiosInstance from "@/utils/axiosInstance";
+import { useUser } from "@/hooks/useUser";
 
-const addressSchema = z.object({
-  label: z.enum(["Home", "Work", "Other"]),
-  street: z.string().trim().min(3, "Street address is required"),
-  city: z.string().trim().min(2, "City is required"),
-  zip: z.string().trim().min(2, "ZIP code is required"),
-  country: z.string().trim().min(2, "Country is required"),
-  isDefault: z.boolean(),
-});
-
-type AddressFormValues = z.infer<typeof addressSchema>;
-
-type Address = {
-  id: string;
-  userId: string;
+interface AddressForm {
   label: "Home" | "Work" | "Other";
   street: string;
-  zip: string;
   city: string;
+  zip: string;
   country: string;
   isDefault: boolean;
-  createdAt: string;
-  updatedAt: string;
-};
+}
 
-type AddressesResponse = {
-  success: boolean;
-  addresses: Address[];
-};
+interface Address extends AddressForm {
+  id: string;
+}
 
 const ShippingAddress = () => {
+  const { user } = useUser();
   const queryClient = useQueryClient();
-  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  const [showForm, setShowForm] = useState(false);
+
+  const [deleteId, setDeleteId] =
+    useState<string | null>(null);
 
   const {
     register,
     handleSubmit,
     reset,
     formState: { errors },
-  } = useForm<AddressFormValues>({
-    resolver: zodResolver(addressSchema),
+  } = useForm<AddressForm>({
     defaultValues: {
       label: "Home",
       street: "",
@@ -59,341 +62,433 @@ const ShippingAddress = () => {
     },
   });
 
-  const {
-    data,
-    isLoading,
-    isError,
-  } = useQuery<AddressesResponse>({
-    queryKey: ["user-addresses"],
+  const addressesQuery = useQuery<Address[]>({
+    queryKey: ["user-addresses", user?.id],
+    enabled: Boolean(user?.id),
+
     queryFn: async () => {
-      const response = await axiosInstance.get("/get-addresses");
-      return response.data;
+      const response = await axiosInstance.get(
+        "/get-addresses"
+      );
+
+      return response.data.addresses ?? [];
     },
   });
 
-  const addAddressMutation = useMutation({
-    mutationFn: async (addressData: AddressFormValues) => {
+  const addresses = addressesQuery.data ?? [];
+
+  const addMutation = useMutation({
+    mutationFn: async (data: AddressForm) => {
       const response = await axiosInstance.post(
         "/add-address",
-        addressData,
+        {
+          ...data,
+          street: data.street.trim(),
+          city: data.city.trim(),
+          zip: data.zip.trim(),
+          country: data.country.trim(),
+          isDefault: data.isDefault || addresses.length === 0,
+        }
       );
+
       return response.data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({
+
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
         queryKey: ["user-addresses"],
       });
-      closeModal();
+
+      reset();
+      setShowForm(false);
+
+      toast.success("Address added successfully.");
+    },
+
+    onError: () => {
+      toast.error("Unable to add your address.");
     },
   });
 
-  const deleteAddressMutation = useMutation({
+  const deleteMutation = useMutation({
     mutationFn: async (addressId: string) => {
-      const response = await axiosInstance.delete(
-        `/delete-address/${addressId}`,
+      await axiosInstance.delete(
+        `/delete-address/${encodeURIComponent(addressId)}`
       );
-      return response.data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({
+
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
         queryKey: ["user-addresses"],
       });
+
+      setDeleteId(null);
+
+      toast.success("Address removed successfully.");
+    },
+
+    onError: () => {
+      toast.error("Unable to remove your address.");
     },
   });
 
-  const closeModal = () => {
-    setIsModalOpen(false);
-    reset();
-  };
-
-  const onSubmit = (formData: AddressFormValues) => {
-    addAddressMutation.mutate(formData);
-  };
-
-  const addresses = data?.addresses ?? [];
+  const fields = [
+    {
+      name: "street" as const,
+      label: "Street Address",
+      placeholder: "Building number and street",
+      autoComplete: "street-address",
+    },
+    {
+      name: "city" as const,
+      label: "City",
+      placeholder: "Enter city",
+      autoComplete: "address-level2",
+    },
+    {
+      name: "zip" as const,
+      label: "Postal Code",
+      placeholder: "Enter postal code",
+      autoComplete: "postal-code",
+    },
+    {
+      name: "country" as const,
+      label: "Country",
+      placeholder: "Enter country",
+      autoComplete: "country-name",
+    },
+  ];
 
   return (
-    <>
-      <div className="space-y-6 rounded-xl border border-border bg-background p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
-          <h3 className="font-semibold text-primary-text">
-            Saved Addresses
-          </h3>
+    <section className="space-y-6 rounded-xl border border-border bg-background p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
+        <div className="flex items-center gap-3">
+          <div className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <MapPin size={23} />
+          </div>
+
+          <div>
+            <h2 className="text-lg font-semibold text-primary-text">
+              Shipping Addresses
+            </h2>
+
+            <p className="mt-1 text-sm text-secondary-text">
+              Manage your saved delivery locations.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            reset();
+            setShowForm(true);
+          }}
+          className="flex cursor-pointer items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white"
+        >
+          <Plus size={18} />
+          Add Address
+        </button>
+      </div>
+
+      {addressesQuery.isLoading ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {Array.from({ length: 2 }).map((_, index) => (
+            <div
+              key={index}
+              className="h-44 animate-pulse rounded-xl border border-border bg-surface"
+            />
+          ))}
+        </div>
+      ) : addressesQuery.isError ? (
+        <div className="rounded-xl border border-border bg-surface p-8 text-center">
+          <p className="text-sm text-secondary-text">
+            Unable to load your addresses.
+          </p>
 
           <button
             type="button"
-            onClick={() => setIsModalOpen(true)}
-            className="flex items-center gap-2 rounded-lg bg-primary cursor-pointer px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-primary-hover"
+            onClick={() => addressesQuery.refetch()}
+            className="mt-4 text-sm font-medium text-primary"
           >
-            <Plus className="size-4" />
-            Add New Address
+            Try Again
           </button>
         </div>
+      ) : addresses.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border bg-surface px-5 py-12 text-center">
+          <MapPin
+            size={42}
+            strokeWidth={1.5}
+            className="mx-auto text-primary"
+          />
 
-        {isLoading ? (
-          <div className="py-10 text-center text-sm text-secondary-text">
-            Loading addresses...
-          </div>
-        ) : isError ? (
-          <div className="py-10 text-center text-sm text-red-500">
-            Failed to load addresses. Please try again.
-          </div>
-        ) : addresses.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-10 text-center">
-            <MapPin className="mb-3 size-10 text-secondary-text" />
-            <h4 className="font-semibold text-primary-text">
-              No saved addresses
-            </h4>
-            <p className="mt-1 text-sm text-secondary-text">
-              Add your first shipping address to get started.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {addresses.map((address) => (
-              <div
+          <h3 className="mt-4 font-semibold text-primary-text">
+            No saved addresses
+          </h3>
+
+          <p className="mt-2 text-sm text-secondary-text">
+            Add your first address to make checkout easier.
+          </p>
+
+          <button
+            type="button"
+            onClick={() => setShowForm(true)}
+            className="mt-5 rounded-lg bg-primary px-5 py-3 text-sm font-medium text-white"
+          >
+            Add Your First Address
+          </button>
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {addresses.map((address) => {
+            const Icon =
+              address.label === "Home"
+                ? Home
+                : address.label === "Work"
+                  ? Briefcase
+                  : MapPin;
+
+            return (
+              <article
                 key={address.id}
-                className="flex flex-col gap-4 rounded-xl border border-border p-4 sm:flex-row sm:items-center sm:justify-between"
+                className={`flex flex-col rounded-xl border p-5 ${
+                  address.isDefault
+                    ? "border-primary/40 bg-primary/5"
+                    : "border-border bg-background"
+                }`}
               >
-                <div className="flex min-w-0 items-start gap-3">
-                  <div className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                    <MapPin className="size-5" />
-                  </div>
-
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h4 className="font-semibold text-primary-text">
-                        {address.label}
-                      </h4>
-
-                      {address.isDefault && (
-                        <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
-                          Default
-                        </span>
-                      )}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                      <Icon size={20} />
                     </div>
 
-                    <p className="text-sm leading-6 text-secondary-text">
-                      {[
-                        address.street,
-                        address.city,
-                        address.zip,
-                        address.country,
-                      ]
-                        .filter(Boolean)
-                        .join(", ")}
-                    </p>
+                    <h3 className="font-semibold text-primary-text">
+                      {address.label}
+                    </h3>
                   </div>
+
+                  {address.isDefault && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+                      <CheckCircle2 size={13} />
+                      Default
+                    </span>
+                  )}
                 </div>
 
-                <div className="flex shrink-0 items-center justify-end">
+                <div className="mt-4 flex-1 space-y-1 text-sm leading-6 text-secondary-text">
+                  <p className="break-words">
+                    {address.street}
+                  </p>
+
+                  <p>
+                    {address.city}, {address.zip}
+                  </p>
+
+                  <p>{address.country}</p>
+                </div>
+
+                <div className="mt-5 flex justify-end border-t border-border pt-4">
                   <button
                     type="button"
-                    onClick={() => deleteAddressMutation.mutate(address.id)}
-                    disabled={deleteAddressMutation.isPending}
-                    aria-label="Delete address"
-                    className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium cursor-pointer text-red-500 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    onClick={() => setDeleteId(address.id)}
+                    className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-red-600 hover:border-red-200 hover:bg-red-50"
                   >
-                    <Trash2 className="size-4" />
-                    Delete
+                    <Trash2 size={15} />
+                    Remove
                   </button>
                 </div>
-              </div>
-            ))}
-          </div>
-        )}
+              </article>
+            );
+          })}
+        </div>
+      )}
 
-        {deleteAddressMutation.isError && (
-          <p className="text-sm text-red-500">
-            Failed to delete address. Please try again.
-          </p>
-        )}
-      </div>
-
-      {isModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          onClick={closeModal}
-        >
+      {showForm && (
+        <div className="fixed inset-0 z-100 flex items-center justify-center overflow-y-auto bg-black/40 p-4">
           <div
             role="dialog"
             aria-modal="true"
-            aria-labelledby="address-modal-title"
-            onClick={(e) => e.stopPropagation()}
-            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-background p-6 shadow-xl"
+            aria-labelledby="address-title"
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-background p-5 shadow-xl sm:p-6"
           >
-            <div className="mb-6 flex items-center justify-between">
-              <div>
-                <h2
-                  id="address-modal-title"
-                  className="text-lg font-semibold text-primary-text"
-                >
-                  Add New Address
-                </h2>
-                <p className="mt-1 text-sm text-secondary-text">
-                  Enter your shipping address details.
-                </p>
-              </div>
+            <div className="flex items-center justify-between gap-4 border-b border-border pb-4">
+              <h2
+                id="address-title"
+                className="text-lg font-semibold text-primary-text"
+              >
+                Add Shipping Address
+              </h2>
 
               <button
                 type="button"
-                onClick={closeModal}
-                aria-label="Close modal"
-                className="rounded-lg p-2 text-secondary-text transition-colors hover:bg-muted"
+                aria-label="Close"
+                disabled={addMutation.isPending}
+                onClick={() => {
+                  reset();
+                  setShowForm(false);
+                }}
+                className="flex size-9 items-center justify-center rounded-lg text-secondary-text hover:bg-surface"
               >
-                <X className="size-5" />
+                <X size={20} />
               </button>
             </div>
 
             <form
-              onSubmit={handleSubmit(onSubmit)}
-              className="space-y-4"
+              onSubmit={handleSubmit((data) =>
+                addMutation.mutate(data)
+              )}
+              className="mt-5 space-y-4"
             >
               <div>
-                <label
-                  htmlFor="label"
-                  className="mb-2 block text-sm font-medium text-primary-text"
-                >
+                <label className="mb-2 block text-sm font-medium text-primary-text">
                   Address Type
                 </label>
-                <select
-                  id="label"
-                  {...register("label")}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-3 text-sm text-primary-text outline-none focus:border-primary"
-                >
-                  <option value="Home">Home</option>
-                  <option value="Work">Work</option>
-                  <option value="Other">Other</option>
-                </select>
-                {errors.label && (
-                  <p className="mt-1 text-xs text-red-500">
-                    {errors.label.message}
-                  </p>
-                )}
-              </div>
 
-              <div>
-                <label
-                  htmlFor="street"
-                  className="mb-2 block text-sm font-medium text-primary-text"
-                >
-                  Street Address
-                </label>
-                <input
-                  id="street"
-                  {...register("street")}
-                  placeholder="Enter street address"
-                  className="w-full rounded-lg border border-border bg-background px-3 py-3 text-sm text-primary-text outline-none placeholder:text-secondary-text focus:border-primary"
-                />
-                {errors.street && (
-                  <p className="mt-1 text-xs text-red-500">
-                    {errors.street.message}
-                  </p>
-                )}
-              </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(["Home", "Work", "Other"] as const).map(
+                    (label) => (
+                      <label
+                        key={label}
+                        className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-border px-3 py-3 text-sm text-primary-text has-checked:border-primary has-checked:bg-primary/5"
+                      >
+                        <input
+                          type="radio"
+                          value={label}
+                          {...register("label")}
+                          className="accent-primary"
+                        />
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="city"
-                    className="mb-2 block text-sm font-medium text-primary-text"
-                  >
-                    City
-                  </label>
-                  <input
-                    id="city"
-                    {...register("city")}
-                    placeholder="Enter city"
-                    className="w-full rounded-lg border border-border bg-background px-3 py-3 text-sm text-primary-text outline-none placeholder:text-secondary-text focus:border-primary"
-                  />
-                  {errors.city && (
-                    <p className="mt-1 text-xs text-red-500">
-                      {errors.city.message}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="zip"
-                    className="mb-2 block text-sm font-medium text-primary-text"
-                  >
-                    ZIP Code
-                  </label>
-                  <input
-                    id="zip"
-                    {...register("zip")}
-                    placeholder="Enter ZIP code"
-                    className="w-full rounded-lg border border-border bg-background px-3 py-3 text-sm text-primary-text outline-none placeholder:text-secondary-text focus:border-primary"
-                  />
-                  {errors.zip && (
-                    <p className="mt-1 text-xs text-red-500">
-                      {errors.zip.message}
-                    </p>
+                        {label}
+                      </label>
+                    )
                   )}
                 </div>
               </div>
 
-              <div>
-                <label
-                  htmlFor="country"
-                  className="mb-2 block text-sm font-medium text-primary-text"
-                >
-                  Country
-                </label>
-                <input
-                  id="country"
-                  {...register("country")}
-                  placeholder="Enter country"
-                  className="w-full rounded-lg border border-border bg-background px-3 py-3 text-sm text-primary-text outline-none placeholder:text-secondary-text focus:border-primary"
-                />
-                {errors.country && (
-                  <p className="mt-1 text-xs text-red-500">
-                    {errors.country.message}
-                  </p>
-                )}
-              </div>
+              {fields.map((field) => (
+                <div key={field.name}>
+                  <label
+                    htmlFor={field.name}
+                    className="mb-2 block text-sm font-medium text-primary-text"
+                  >
+                    {field.label}
+                  </label>
 
-              <label className="flex cursor-pointer items-center gap-2 text-sm text-primary-text">
+                  <input
+                    id={field.name}
+                    autoComplete={field.autoComplete}
+                    placeholder={field.placeholder}
+                    {...register(field.name, {
+                      required: `${field.label} is required`,
+                      validate: (value) =>
+                        Boolean(value.trim()) ||
+                        `${field.label} is required`,
+                    })}
+                    className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-primary-text outline-none focus:border-primary"
+                  />
+
+                  {errors[field.name] && (
+                    <p className="mt-1.5 text-xs text-red-600">
+                      {errors[field.name]?.message}
+                    </p>
+                  )}
+                </div>
+              ))}
+
+              <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-border bg-surface p-4 text-sm text-primary-text">
                 <input
                   type="checkbox"
                   {...register("isDefault")}
                   className="size-4 accent-primary"
                 />
-                Set as default address
+
+                Set as default shipping address
               </label>
 
-              {addAddressMutation.isError && (
-                <p className="text-sm text-red-500">
-                  Failed to add address. Please try again.
-                </p>
-              )}
-
-              <div className="flex justify-end gap-3 border-t border-border pt-5">
+              <div className="grid grid-cols-2 gap-3 border-t border-border pt-5">
                 <button
                   type="button"
-                  onClick={closeModal}
-                  disabled={addAddressMutation.isPending}
-                  className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-primary-text transition-colors hover:bg-muted disabled:opacity-50"
+                  disabled={addMutation.isPending}
+                  onClick={() => {
+                    reset();
+                    setShowForm(false);
+                  }}
+                  className="rounded-lg border border-border px-4 py-3 text-sm font-medium text-primary-text"
                 >
                   Cancel
                 </button>
 
                 <button
                   type="submit"
-                  disabled={addAddressMutation.isPending}
-                  className="rounded-lg bg-primary px-5 py-2.5 text-sm font-medium cursor-pointer text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={addMutation.isPending}
+                  className="flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
                 >
-                  {addAddressMutation.isPending
-                    ? "Saving..."
-                    : "Save Address"}
+                  {addMutation.isPending && (
+                    <Loader2
+                      size={17}
+                      className="animate-spin"
+                    />
+                  )}
+
+                  Save Address
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
-    </>
+
+      {deleteId && (
+        <div className="fixed inset-0 z-100 flex items-center justify-center bg-black/40 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-address-title"
+            className="w-full max-w-sm rounded-xl bg-background p-6 shadow-xl"
+          >
+            <div className="flex size-12 items-center justify-center rounded-xl bg-red-50 text-red-600">
+              <Trash2 size={23} />
+            </div>
+
+            <h2
+              id="delete-address-title"
+              className="mt-4 text-lg font-semibold text-primary-text"
+            >
+              Remove Address
+            </h2>
+
+            <p className="mt-2 text-sm leading-6 text-secondary-text">
+              Are you sure you want to remove this saved address?
+            </p>
+
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                disabled={deleteMutation.isPending}
+                onClick={() => setDeleteId(null)}
+                className="rounded-lg border border-border px-4 py-3 text-sm font-medium text-primary-text"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                disabled={deleteMutation.isPending}
+                onClick={() => deleteMutation.mutate(deleteId)}
+                className="flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-3 text-sm font-medium text-white disabled:opacity-50"
+              >
+                {deleteMutation.isPending && (
+                  <Loader2 size={16} className="animate-spin" />
+                )}
+
+                Remove
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
   );
 };
 

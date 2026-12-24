@@ -1,0 +1,3 @@
+"use client";
+import {AlertCircle,RefreshCw} from "lucide-react";
+export default function ErrorPage({reset}:{error:Error & {digest?:string};reset:()=>void}){return <div className="grid min-h-[60vh] place-items-center p-6"><div className="w-full max-w-md rounded-xl border border-border bg-background p-8 text-center"><AlertCircle className="mx-auto mb-4 size-10 text-red-500"/><h1 className="text-2xl font-semibold text-primary-text">Something went wrong</h1><p className="mt-2 text-sm text-secondary-text">Please try again.</p><button onClick={reset} className="mt-6 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white"><RefreshCw size={16}/> Try again</button></div></div>}

@@ -1,49 +1,51 @@
-'use client';
+"use client";
 
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { loginSchema, FormData } from './login.schema';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { Eye, EyeOff } from 'lucide-react';
-import {AxiosError} from 'axios';
-import { useMutation } from '@tanstack/react-query';
-import axiosInstance from '@/utils/axiosInstance';
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { loginSchema, FormData } from "./login.schema";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Eye, EyeOff } from "lucide-react";
+import { AxiosError } from "axios";
+import { useMutation } from "@tanstack/react-query";
+import axiosInstance from "@/utils/axiosInstance";
+
 const Login = () => {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [rememberMe, setRememberMe] = useState(false);
+
   const router = useRouter();
+
   const {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<FormData>({ resolver: zodResolver(loginSchema) });
+  } = useForm<FormData>({
+    resolver: zodResolver(loginSchema),
+  });
 
   const loginMutation = useMutation({
-  mutationFn: async (data: FormData) => {
-    const res = await axiosInstance.post('/login-seller',
-      data
-    );
+    mutationFn: async (data: FormData) => {
+      const res = await axiosInstance.post("/login-seller", data);
+      return res.data;
+    },
 
-    return res.data;
-  },
+    onSuccess: () => {
+      router.push("/");
+    },
 
-  onSuccess: (data) => {
-    console.log('Login successful:', data);
-    router.push('/');
-  },
+    onError: (error: AxiosError<{ message?: string }>) => {
+      setServerError(
+        error.response?.data?.message || "Invalid email or password"
+      );
+    },
+  });
 
-onError: (error: AxiosError<{ message?: string }>) => {
-    setServerError(
-      error.response?.data?.message || 'Invalid email or password'
-    );
-  },
-});
-
-  const onSubmit = async (data: FormData) => {
-loginMutation.mutate(data);
+  const onSubmit = (data: FormData) => {
+    setServerError(null);
+    loginMutation.mutate(data);
   };
 
   return (
@@ -54,11 +56,11 @@ loginMutation.mutate(data);
       >
         <div>
           <h1 className="text-2xl font-semibold text-primary-text">
-            Welcome Back
+            Seller Sign In
           </h1>
 
           <p className="mt-2 text-sm text-secondary-text">
-            Welcome back! Please enter your details to sign in.
+            Manage your shop, products, and orders.
           </p>
         </div>
 
@@ -74,7 +76,8 @@ loginMutation.mutate(data);
             <input
               id="email"
               type="email"
-              {...register('email')}
+              autoComplete="email"
+              {...register("email")}
               placeholder="Enter your email"
               className="w-full rounded-lg border border-border bg-background px-4 py-3 text-primary-text outline-none focus:border-primary"
             />
@@ -93,26 +96,38 @@ loginMutation.mutate(data);
             >
               Password
             </label>
+
             <div className="relative">
               <input
                 id="password"
-                type={passwordVisible ? 'text' : 'password'}
+                type={passwordVisible ? "text" : "password"}
+                autoComplete="current-password"
                 placeholder="Enter your password"
-                {...register('password')}
-                className="w-full rounded-lg border border-border bg-background px-4 py-3 text-primary-text outline-none focus:border-primary"
+                {...register("password")}
+                className="w-full rounded-lg border border-border bg-background py-3 pl-4 pr-12 text-primary-text outline-none focus:border-primary"
               />
-              {errors.password && (
-                <p className="mt-1 text-sm text-red-500">
-                  {errors.password.message}
-                </p>
-              )}
-              <div
-                className="absolute inset-y-0 right-3 flex items-center cursor-pointer text-secondary-text"
-                onClick={() => setPasswordVisible(!passwordVisible)}
+
+              <button
+                type="button"
+                aria-label={
+                  passwordVisible ? "Hide password" : "Show password"
+                }
+                onClick={() => setPasswordVisible((prev) => !prev)}
+                className="absolute inset-y-0 right-3 flex cursor-pointer items-center text-secondary-text"
               >
-                {passwordVisible ? <Eye /> : <EyeOff />}
-              </div>
+                {passwordVisible ? (
+                  <EyeOff size={20} />
+                ) : (
+                  <Eye size={20} />
+                )}
+              </button>
             </div>
+
+            {errors.password && (
+              <p className="mt-1 text-sm text-red-500">
+                {errors.password.message}
+              </p>
+            )}
           </div>
         </div>
 
@@ -142,24 +157,22 @@ loginMutation.mutate(data);
           </Link>
         </div>
 
-       <button
-  type="submit"
-  disabled={loginMutation.isPending}
-  className="w-full cursor-pointer rounded-lg bg-primary px-4 py-3 font-medium text-white transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
->
-  {loginMutation.isPending ? 'Signing in...' : 'Sign In'}
-</button>
+        <button
+          type="submit"
+          disabled={loginMutation.isPending}
+          className="w-full cursor-pointer rounded-lg bg-primary px-4 py-3 font-medium text-white transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {loginMutation.isPending ? "Signing in..." : "Sign In"}
+        </button>
 
-        {serverError && <p className="text-sm text-red-500">{serverError}</p>}
-        <div className="flex items-center gap-3">
-          <div className="h-px flex-1 bg-border" />
-          <span className="text-sm text-muted-text">or</span>
-          <div className="h-px flex-1 bg-border" />
-        </div>
-
+        {serverError && (
+          <p role="alert" className="text-sm text-red-500">
+            {serverError}
+          </p>
+        )}
 
         <p className="text-center text-sm text-secondary-text">
-          Don't have an account?{' '}
+          Don't have an account?{" "}
           <Link
             href="/signup"
             className="font-medium text-primary hover:underline"

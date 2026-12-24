@@ -2,15 +2,8 @@
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "ik.imagekit.io",
-      },
-    ],
-  },
-
+  // Next.js options go here
+  // See: https://nextjs.org/docs/app/api-reference/config/next-config-js
 };
 
 module.exports = nextConfig;

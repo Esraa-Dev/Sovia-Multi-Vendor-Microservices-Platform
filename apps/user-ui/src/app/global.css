@@ -1,7 +1,8 @@
+
 @import "tailwindcss";
 
 @theme {
- --color-primary: #e37937;
+  --color-primary: #e37937;
   --color-primary-hover: #e37937;
 
   --color-primary-text: #1d1d1d;
@@ -29,7 +30,6 @@
   }
 }
 
-
 @utility padding-x {
   @apply px-4 sm:px-6 lg:px-10;
 }
@@ -46,7 +46,6 @@
   @apply flex items-center justify-end;
 }
 
-
 body {
   font-family: var(--font-roboto), sans-serif;
 }
@@ -58,4 +57,9 @@ h4,
 h5,
 h6 {
   font-family: var(--font-poppins), sans-serif;
+}
+
+
+nextjs-portal {
+  display: none !important;
 }

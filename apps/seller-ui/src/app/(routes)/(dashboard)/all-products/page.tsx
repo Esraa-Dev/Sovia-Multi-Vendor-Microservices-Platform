@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useCallback, useMemo, useState } from "react";
@@ -15,11 +14,13 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Search, Trash2, RefreshCw } from "lucide-react";
+import axiosInstance from "@/utils/axiosInstance";
 import DeleteConfirmationModal from "@/shared/components/modals/delete.confirmation.modal";
 
 interface ProductItem {
   id: string;
-  image: string;
+  image?: string;
+  images?: Array<{ url?: string }>;
   title: string;
   slug: string;
   sale_price: number;
@@ -31,15 +32,8 @@ interface ProductItem {
 const EMPTY_PRODUCTS: ProductItem[] = [];
 
 async function fetchProducts(): Promise<ProductItem[]> {
-  const response = await fetch("/product/api/get-shop-products", {
-    credentials: "include",
-  });
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch products.");
-  }
-
-  const result: unknown = await response.json();
+  const response = await axiosInstance.get("/products/get-shop-products");
+  const result: unknown = response.data;
 
   if (Array.isArray(result)) {
     return result as ProductItem[];
@@ -93,19 +87,11 @@ export default function ProductList() {
 
   const deleteMutation = useMutation({
     mutationFn: async (productId: string) => {
-      const response = await fetch(
-        `/product/api/delete-product/${encodeURIComponent(productId)}`,
-        {
-          method: "DELETE",
-          credentials: "include",
-        },
+      const response = await axiosInstance.delete(
+        `/products/delete-product/${encodeURIComponent(productId)}`,
       );
 
-      if (!response.ok) {
-        throw new Error("Failed to delete product.");
-      }
-
-      return response.json().catch(() => null);
+      return response.data ?? null;
     },
 
     onSuccess: async () => {
@@ -116,8 +102,10 @@ export default function ProductList() {
       });
     },
 
-    onError: (error: Error) => {
-      setErrorMessage(error.message || "Failed to delete product.");
+    onError: (err: unknown) => {
+      const message =
+        err instanceof Error ? err.message : "Failed to delete product.";
+      setErrorMessage(message);
     },
   });
 
@@ -157,12 +145,13 @@ export default function ProductList() {
         header: "Image",
         cell: ({ row }) => {
           const product = row.original;
+          const imageSrc = product.image || product.images?.[0]?.url || "";
 
           return (
-            <div className="relative h-14 w-14 overflow-hidden rounded-md bg-gray-100">
-              {product.image ? (
+            <div className="relative h-14 w-14 overflow-hidden rounded-md bg-surface">
+              {imageSrc ? (
                 <Image
-                  src={product.image}
+                  src={imageSrc}
                   alt={product.title}
                   fill
                   sizes="56px"
@@ -170,7 +159,7 @@ export default function ProductList() {
                   unoptimized
                 />
               ) : (
-                <div className="flex h-full items-center justify-center text-xs text-gray-500">
+                <div className="flex h-full items-center justify-center text-xs text-secondary-text">
                   No image
                 </div>
               )}
@@ -183,10 +172,10 @@ export default function ProductList() {
         header: "Product",
         cell: ({ row }) => (
           <div className="min-w-0">
-            <p className="font-medium text-gray-900 dark:text-white">
+            <p className="font-medium text-primary-text ">
               {row.original.title}
             </p>
-            <p className="max-w-48 truncate text-xs text-gray-500">
+            <p className="max-w-48 truncate text-xs text-secondary-text">
               {row.original.slug}
             </p>
           </div>
@@ -243,7 +232,7 @@ export default function ProductList() {
             onClick={() => handleDeleteClick(row.original)}
             disabled={deleteMutation.isPending}
             aria-label={`Delete ${row.original.title}`}
-            className="inline-flex items-center gap-2 rounded-md px-3 py-2 text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950"
+            className="inline-flex items-center gap-2 rounded-md px-3 py-2 text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 "
           >
             <Trash2 size={16} />
             <span>Delete</span>
@@ -262,7 +251,7 @@ export default function ProductList() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-40 items-center justify-center gap-2 text-gray-500">
+      <div className="flex min-h-40 items-center justify-center gap-2 text-secondary-text">
         <RefreshCw size={18} className="animate-spin" />
         <span>Loading products...</span>
       </div>
@@ -290,13 +279,13 @@ export default function ProductList() {
   }
 
   return (
-    <section className="w-full space-y-5">
+    <section className="w-full space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+          <h2 className="text-xl font-semibold text-primary-text ">
             Products
           </h2>
-          <p className="mt-1 text-sm text-gray-500">
+          <p className="mt-1 text-sm text-secondary-text">
             {filteredProducts.length} product
             {filteredProducts.length === 1 ? "" : "s"}
           </p>
@@ -306,7 +295,7 @@ export default function ProductList() {
           <div className="relative w-full sm:w-72">
             <Search
               size={18}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-text"
             />
             <input
               type="search"
@@ -314,7 +303,7 @@ export default function ProductList() {
               onChange={(event) => setSearchTerm(event.target.value)}
               placeholder="Search products..."
               aria-label="Search products"
-              className="w-full rounded-lg border border-gray-300 bg-white py-2.5 pl-10 pr-3 text-sm outline-none focus:border-gray-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+              className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-3 text-sm outline-none focus:border-border   "
             />
           </div>
 
@@ -323,7 +312,7 @@ export default function ProductList() {
             onClick={() => void refetch()}
             disabled={isFetching}
             aria-label="Refresh products"
-            className="rounded-lg border border-gray-300 p-2.5 text-gray-600 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+            className="rounded-lg border border-border p-2.5 text-primary-text hover:bg-surface disabled:opacity-50   "
           >
             <RefreshCw
               size={18}
@@ -342,19 +331,19 @@ export default function ProductList() {
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-800">
+      <div className="overflow-x-auto rounded-xl border border-border bg-background ">
         <table className="w-full min-w-190 border-collapse text-left text-sm">
-          <thead className="bg-gray-50 dark:bg-gray-900">
+          <thead className="border-b border-border bg-surface">
             {table.getHeaderGroups().map((headerGroup) => (
               <tr
                 key={headerGroup.id}
-                className="border-b border-gray-200 dark:border-gray-800"
+                className="border-b border-border "
               >
                 {headerGroup.headers.map((header) => (
                   <th
                     key={header.id}
                     scope="col"
-                    className="px-4 py-4 font-semibold text-gray-700 dark:text-gray-200"
+                    className="whitespace-nowrap px-5 py-4 text-left text-xs font-semibold uppercase tracking-wide text-secondary-text"
                   >
                     {header.isPlaceholder ? null : (
                       <table.FlexRender header={header} />
@@ -365,16 +354,16 @@ export default function ProductList() {
             ))}
           </thead>
 
-          <tbody className="divide-y divide-gray-200 bg-white dark:divide-gray-800 dark:bg-gray-950">
+          <tbody className="divide-y divide-border bg-background  ">
             {table.getRowModel().rows.map((row) => (
               <tr
                 key={row.id}
-                className="transition hover:bg-gray-50 dark:hover:bg-gray-900"
+                className="transition hover:bg-surface "
               >
                 {row.getVisibleCells().map((cell) => (
                   <td
                     key={cell.id}
-                    className="px-4 py-4 text-gray-700 dark:text-gray-300"
+                    className="px-5 py-4 text-primary-text "
                   >
                     <table.FlexRender cell={cell} />
                   </td>
@@ -386,7 +375,7 @@ export default function ProductList() {
               <tr>
                 <td
                   colSpan={columns.length}
-                  className="px-4 py-12 text-center text-gray-500"
+                  className="px-4 py-12 text-center text-secondary-text"
                 >
                   {searchTerm
                     ? "No products match your search."

@@ -1,3 +1,4 @@
+
 import { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import prisma from "@ecommerce/prisma";
@@ -51,6 +52,16 @@ export const isAuthenticated = async (
       return next();
     }
 
+    if (
+      decoded.role !== UserRole.user &&
+      decoded.role !== UserRole.admin
+    ) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid user role",
+      });
+    }
+
     const user = await prisma.user.findUnique({
       where: {
         id: decoded.id,
@@ -60,18 +71,20 @@ export const isAuthenticated = async (
       },
     });
 
-    if (!user) {
+    if (!user || user.role !== decoded.role) {
       return res.status(401).json({
         success: false,
-        message: "User not found",
+        message: "User not found or role mismatch",
       });
     }
 
-    req.role = UserRole.user;
+    req.role = decoded.role;
     req.user = user;
 
     return next();
   } catch (error) {
+    console.error("Authentication Error:", error);
+
     return res.status(401).json({
       success: false,
       message: "Invalid or expired token",

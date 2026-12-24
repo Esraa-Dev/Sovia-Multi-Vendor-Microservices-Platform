@@ -1,127 +1,346 @@
-'use client';
 
-import React, { useState } from 'react';
-import { useStripe, useElements, PaymentElement } from '@stripe/react-stripe-js';
-import { Loader2, Lock, ShoppingBag } from 'lucide-react';
-import Image from 'next/image';
+"use client";
+
+import { useState, type FormEvent } from "react";
+import Image from "next/image";
+
+import {
+  useStripe,
+  useElements,
+  PaymentElement,
+} from "@stripe/react-stripe-js";
+
+import {
+  Loader2,
+  Lock,
+  ShoppingBag,
+  Package,
+  Tag,
+  AlertCircle,
+  ShieldCheck,
+} from "lucide-react";
+
+interface CartItem {
+  id: string;
+  title: string;
+  quantity?: number;
+  sale_price?: number;
+  sale?: number;
+  selectedColor?: string;
+  selectedSize?: string;
+  images?: {
+    id?: string;
+    url: string;
+  }[];
+}
 
 interface CheckoutFormProps {
   clientSecret: string;
-  cart: any[];
+  cart: CartItem[];
   coupon?: string;
   sessionId: string;
+  totalAmount: number;
 }
 
-const CheckoutForm = ({ cart, sessionId }: CheckoutFormProps) => {
+const CheckoutForm = ({
+  clientSecret,
+  cart,
+  coupon,
+  sessionId,
+  totalAmount,
+}: CheckoutFormProps) => {
   const stripe = useStripe();
   const elements = useElements();
 
   const [loading, setLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isReady, setIsReady] = useState(false);
 
-  const subtotal = cart.reduce((acc, item) => acc + (item.sale_price ?? item.sale ?? 0) * (item.quantity ?? 1), 0);
-  const shippingFee = cart.length > 0 ? 5 : 0;
-  const total = subtotal + shippingFee;
+  const [errorMessage, setErrorMessage] =
+    useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const subtotal = cart.reduce(
+    (sum, item) =>
+      sum +
+      (item.sale_price ?? item.sale ?? 0) *
+        (item.quantity ?? 1),
+    0
+  );
+
+  const totalQuantity = cart.reduce(
+    (sum, item) => sum + (item.quantity ?? 1),
+    0
+  );
+
+  const adjustments = totalAmount - subtotal;
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+
+    if (
+      !stripe ||
+      !elements ||
+      !clientSecret ||
+      !isReady ||
+      loading
+    ) {
+      return;
+    }
 
     setLoading(true);
     setErrorMessage(null);
 
-    if (!stripe || !elements) {
-      setLoading(false);
-      return;
-    }
+    try {
+      const returnUrl = new URL(
+        "/payment-success",
+        window.location.origin
+      );
 
-    const result = await stripe.confirmPayment({
-      elements,
-      confirmParams: {
-        return_url: `${window.location.origin}/payment-success?sessionId=${sessionId}`,
-      },
-    });
+      returnUrl.searchParams.set(
+        "sessionId",
+        sessionId
+      );
 
-    if (result.error) {
-      setErrorMessage(result.error.message || 'Something went wrong during payment processing.');
-      setLoading(false);
-    } else {
+      const result = await stripe.confirmPayment({
+        elements,
+        confirmParams: {
+          return_url: returnUrl.toString(),
+        },
+      });
+
+      if (result.error) {
+        setErrorMessage(
+          result.error.message ||
+            "Unable to complete your payment."
+        );
+      }
+    } catch {
+      setErrorMessage(
+        "An unexpected payment error occurred. Please try again."
+      );
+    } finally {
       setLoading(false);
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      <div className="flex items-center gap-2 border-b border-border pb-4">
-        <Lock className="text-primary size-5" />
-        <h2 className="text-base font-semibold text-primary-text">Secure Payment Checkout</h2>
-      </div>
-
-      <div className="space-y-3 rounded-xl border border-border bg-surface p-4">
-        <div className="flex items-center gap-2 text-sm font-semibold text-primary-text mb-2">
-          <ShoppingBag size={16} className="text-primary" />
-          <span>Order Summary ({cart.length} items)</span>
+    <form
+      onSubmit={handleSubmit}
+      className="space-y-6"
+    >
+      <div className="flex items-center gap-3 border-b border-border pb-5">
+        <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <ShoppingBag size={20} />
         </div>
 
-        <div className="max-h-60 overflow-y-auto space-y-3 pr-1">
+        <div>
+          <h2 className="text-lg font-semibold text-primary-text">
+            Order Summary
+          </h2>
+
+          <p className="mt-1 text-xs text-secondary-text">
+            {totalQuantity} items in your order
+          </p>
+        </div>
+      </div>
+
+      <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+        <div className="max-h-80 space-y-4 overflow-y-auto pr-1">
           {cart.map((item, index) => {
-            const qty = item.quantity ?? 1;
-            const price = item.sale_price ?? item.sale ?? 0;
-            const itemTotal = qty * price;
+            const quantity = item.quantity ?? 1;
+
+            const price =
+              item.sale_price ?? item.sale ?? 0;
+
             const imageUrl = item.images?.[0]?.url;
 
             return (
-              <div key={index} className="flex items-center justify-between gap-3 text-sm">
-                <div className="flex items-center gap-3 min-w-0">
-                  {imageUrl ? (
-                    <div className="relative size-12 shrink-0 rounded-md overflow-hidden bg-white border border-border">
-                      <Image src={imageUrl} alt={item.title || 'Product'} fill className="object-contain p-1" />
+              <article
+                key={`${item.id}-${index}`}
+                className="flex items-center justify-between gap-3"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="relative size-16 shrink-0 overflow-hidden rounded-lg border border-border bg-background">
+                    {imageUrl ? (
+                      <Image
+                        src={imageUrl}
+                        alt={item.title}
+                        fill
+                        sizes="64px"
+                        className="object-contain p-2"
+                      />
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-muted-text">
+                        <Package size={23} />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="line-clamp-2 text-sm font-semibold text-primary-text">
+                      {item.title}
+                    </h3>
+
+                    <p className="text-xs text-secondary-text">
+                      Quantity: {quantity}
+                    </p>
+
+                    <div className="flex flex-wrap gap-2 text-xs text-muted-text">
+                      {item.selectedColor && (
+                        <span>
+                          Color: {item.selectedColor}
+                        </span>
+                      )}
+
+                      {item.selectedSize && (
+                        <span>
+                          Size: {item.selectedSize}
+                        </span>
+                      )}
                     </div>
-                  ) : (
-                    <div className="size-12 shrink-0 rounded-md bg-white border border-border flex items-center justify-center text-xs text-muted-text">
-                      No img
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <p className="font-medium text-primary-text truncate">{item.title}</p>
-                    <p className="text-xs text-secondary-text">Qty: {qty}</p>
                   </div>
                 </div>
-                <span className="font-semibold text-primary-text shrink-0">${itemTotal.toFixed(2)}</span>
-              </div>
+
+                <span className="shrink-0 text-sm font-semibold text-primary-text">
+                  ${(price * quantity).toFixed(2)}
+                </span>
+              </article>
             );
           })}
         </div>
 
-        <div className="border-t border-border pt-3 mt-3 space-y-1.5 text-sm">
-          <div className="flex justify-between text-secondary-text">
-            <span>Shipping</span>
-            <span>${shippingFee.toFixed(2)}</span>
+        <div className="mt-5 space-y-3 border-t border-border pt-5">
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-secondary-text">
+              Subtotal
+            </span>
+
+            <span className="font-medium text-primary-text">
+              ${subtotal.toFixed(2)}
+            </span>
           </div>
-          <div className="flex justify-between font-bold text-primary-text text-base pt-1 border-t border-border">
-            <span>Total</span>
-            <span className="text-primary">${total.toFixed(2)}</span>
+
+          {coupon && (
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <span className="flex items-center gap-2 text-secondary-text">
+                <Tag
+                  size={15}
+                  className="text-primary"
+                />
+                Coupon
+              </span>
+
+              <span className="rounded-md bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
+                {coupon}
+              </span>
+            </div>
+          )}
+
+          {Math.abs(adjustments) >= 0.01 && (
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-secondary-text">
+                Order Adjustments
+              </span>
+
+              <span className="font-medium text-primary-text">
+                {adjustments < 0 ? "-" : "+"}$
+                {Math.abs(adjustments).toFixed(2)}
+              </span>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between border-t border-border pt-4">
+            <span className="font-semibold text-primary-text">
+              Total Amount
+            </span>
+
+            <span className="text-2xl font-bold text-primary">
+              ${totalAmount.toFixed(2)}
+            </span>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div className="rounded-xl border border-border p-4 bg-white">
-        <PaymentElement />
-      </div>
+      <section className="space-y-4">
+        <div className="flex items-center gap-2">
+          <Lock size={19} className="text-primary" />
+
+          <h2 className="font-semibold text-primary-text">
+            Payment Information
+          </h2>
+        </div>
+
+        <div className="rounded-xl border border-border bg-background p-4 sm:p-5">
+          {!isReady && (
+            <div className="flex items-center justify-center gap-2 py-5 text-sm text-secondary-text">
+              <Loader2
+                size={18}
+                className="animate-spin text-primary"
+              />
+              Loading payment methods...
+            </div>
+          )}
+
+          <PaymentElement
+            onReady={() => setIsReady(true)}
+            onLoadError={() => {
+              setErrorMessage(
+                "Unable to load payment methods."
+              );
+            }}
+            options={{
+              layout: "tabs",
+            }}
+          />
+        </div>
+      </section>
 
       {errorMessage && (
-        <div className="rounded-lg bg-red-50 p-3 text-sm text-red-500 border border-red-200">
-          {errorMessage}
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-600"
+        >
+          <AlertCircle
+            size={19}
+            className="shrink-0"
+          />
+
+          <span>{errorMessage}</span>
         </div>
       )}
 
       <button
         type="submit"
-        disabled={!stripe || !elements || loading}
-        className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
+        disabled={
+          !stripe ||
+          !elements ||
+          !isReady ||
+          loading
+        }
+        className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
       >
-        {loading && <Loader2 className="animate-spin w-5 h-5" />}
-        <span>{loading ? 'Processing...' : 'Pay Now'}</span>
+        {loading ? (
+          <>
+            <Loader2
+              size={20}
+              className="animate-spin"
+            />
+            Processing Payment...
+          </>
+        ) : (
+          <>
+            <Lock size={17} />
+            Pay ${totalAmount.toFixed(2)}
+          </>
+        )}
       </button>
+
+      <p className="flex items-center justify-center gap-2 text-center text-xs leading-5 text-muted-text">
+        <ShieldCheck
+          size={16}
+          className="shrink-0 text-primary"
+        />
+        Your payment is securely processed by Stripe.
+      </p>
     </form>
   );
 };

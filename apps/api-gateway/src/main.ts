@@ -2,7 +2,7 @@ import express from "express";
 import cors from "cors";
 import proxy from "express-http-proxy";
 import morgan from "morgan";
-import rateLimit from "express-rate-limit";
+import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 import cookieParser from "cookie-parser";
 import initializeSiteConfig from "./libs/initializeSiteConfig";
 
@@ -10,45 +10,101 @@ const app = express();
 
 app.use(
   cors({
-    origin: ["http://localhost:3000", "http://localhost:3001","http://localhost:6001"],
+    origin: [
+      process.env.USER_UI_URL || "http://localhost:3000",
+      process.env.SELLER_UI_URL || "http://localhost:3001",
+      process.env.ADMIN_UI_URL || "http://localhost:3002",
+    ],
     credentials: true,
-  })
+  }),
 );
 
 app.use(morgan("dev"));
-app.use(express.json({ limit: "100mb" }));
-app.use(express.urlencoded({ limit: "100mb", extended: true }));
 app.use(cookieParser());
+
 app.set("trust proxy", 1);
 
-// Apply rate limiting
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: (req: any) => (req.user ? 1000 : 100),
-  message: { error: "Too many requests, please try again later!" },
-  standardHeaders: true,
-  legacyHeaders: false,
-  keyGenerator: (req: any) => req.ip,
+app.use(
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 1000,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => ipKeyGenerator(req.ip ?? ""),
+    message: {
+      success: false,
+      message: "Too many requests. Please try again later.",
+    },
+  }),
+);
+
+app.get("/gateway-health", (_req, res) => {
+  res.json({
+    success: true,
+    service: "api-gateway",
+  });
 });
 
-app.use(limiter);
+app.use(
+  "/api/chatting",
+  proxy(process.env.CHATTING_SERVICE_URL || "http://localhost:6006", {
+    proxyReqPathResolver: (req) => `/api${req.url}`,
+    limit: "100mb",
+  }),
+);
 
-app.get("/gateway-health", (req, res) => {
-  res.send({ message: "Welcome to api-gateway!" });
-});
+app.use(
+  "/api/admin",
+  proxy(process.env.ADMIN_SERVICE_URL || "http://localhost:6004", {
+    proxyReqPathResolver: (req) => `/api${req.url}`,
+    limit: "100mb",
+  }),
+);
 
-app.use('/product', proxy('http://localhost:6002'));
-app.use('/order', proxy('http://localhost:6003'));
-app.use('/', proxy('http://localhost:6001'));
+app.use(
+  "/api/order",
+  proxy(process.env.ORDER_SERVICE_URL || "http://localhost:6003", {
+    proxyReqPathResolver: (req) => `/api${req.url}`,
+    limit: "100mb",
+  }),
+);
+
+app.use(
+  "/api/products",
+  proxy(process.env.PRODUCT_SERVICE_URL || "http://localhost:6002", {
+    proxyReqPathResolver: (req) => `/api/products${req.url}`,
+    limit: "100mb",
+  }),
+);
+
+app.use(
+  "/api/recommendation",
+  proxy(
+    process.env.RECOMMENDATION_SERVICE_URL || "http://localhost:6007",
+    {
+      proxyReqPathResolver: (req) => `/api${req.url}`,
+    },
+  ),
+);
+
+app.use(
+  "/api",
+  proxy(process.env.AUTH_SERVICE_URL || "http://localhost:6001", {
+    proxyReqPathResolver: (req) => `/api${req.url}`,
+    limit: "100mb",
+  }),
+);
 
 const port = process.env.PORT || 8080;
-const server = app.listen(port, () => {
-  console.log(`Listening at http://localhost:${port}/api`);
+
+const server = app.listen(port, async () => {
+  console.log(`API Gateway listening on port ${port}`);
+
   try {
-    initializeSiteConfig();
-    console.log("Site config initialized successfully!");
+    await initializeSiteConfig();
+    console.log("Site configuration initialized.");
   } catch (error) {
-    console.error("Failed to initialize site config:", error);
+    console.error("Site configuration failed:", error);
   }
 });
 

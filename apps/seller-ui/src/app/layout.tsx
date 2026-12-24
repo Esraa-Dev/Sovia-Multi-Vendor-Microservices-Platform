@@ -1,17 +1,8 @@
 import React from "react";
+import {Roboto,Poppins} from "next/font/google";
 import Providers from "@/providers";
 import "./global.css";
-
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return (
-    <html lang="en">
-      <body className="min-h-screen bg-[#f8fafc] text-slate-900 antialiased selection:bg-[#e37937] selection:text-white">
-        <Providers>{children}</Providers>
-      </body>
-    </html>
-  );
-}
+const roboto=Roboto({subsets:["latin"],weight:["100","200","300","400","500","600","700","800","900"],variable:"--font-roboto",display:"swap"});
+const poppins=Poppins({subsets:["latin"],weight:["100","200","300","400","500","600","700","800","900"],variable:"--font-poppins",display:"swap"});
+export const metadata={title:"Seller Dashboard",description:"Seller Dashboard"};
+export default function RootLayout({children}:{children:React.ReactNode}){return <html lang="en"><body className={`${roboto.variable} ${poppins.variable} min-h-screen bg-background text-primary-text antialiased selection:bg-primary selection:text-white`}><Providers>{children}</Providers></body></html>}
